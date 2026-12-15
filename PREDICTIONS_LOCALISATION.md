@@ -221,18 +221,24 @@ stated; v1 in brackets.
 | M2 | Refuted: Spa 0.435, Bristol 0.125 to 0.239. v2 is no better than v1 on Spa and worse on Bristol. |
 | M3 | Refuted by a small margin: 0.54 m. The filter no longer loses track (v1: 24 m). |
 | M4 | Supported, after fixing the timing bug below. Re-timed v2 seed 0: Bristol 6.9 / 8.5 ms (median / p99), Red Bull Ring 8 m/s 5.9 / 8.5, Red Bull Ring 5 m/s 5.4 / 6.5, Spa 5.4 / 6.8; closed loop 5.4 to 6.4 / 6.5 to 10.6. Not re-timed: the seed 1-2, bias and ablation runs (same code, same maps). v1 re-timed: 2.7 to 3.7 / 6.7 to 10.8. |
-| M5 | Refuted: the ablation stays on track (0.588 m, not above 1 m). The new beam model on its own does most of the work; the correlated motion states add a further factor of 2 on this run. |
+| M5 | Refuted: the ablation stays on track (0.588 m, not above 1 m). Caveat found after scoring: the ablation switched off only the per-particle scale and bias states. It kept v2's wider, slip-aware speed noise and 500 particles, so it is not v1's motion model as registered. One seed, one recording. |
 | M6 | Refuted: at 6.0 m/s^2 the car leaves the track at t = 28.5 s (sustained off-road). |
-| M7 | Refuted: no limit on the grid gives a clean lap. 7.0 fails like 6.0; 8.5 completes one lap (58.6 s) and leaves the track 63 s in. |
+| M7 | Refuted: no limit on the grid gives a clean lap. 6.0 and 7.0 end in sustained off-road about 30 s in; 8.5 completes one lap (58.6 s) and ends in a collision 64 s in. One filter seed and one noise seed per limit. |
 
 ### Reading (post hoc)
 
-- **Open circuits are now tracked offline.** The failure that stopped v1 (the
-  truth leaving a centimetre-wide cloud on the 8 m/s recording) is gone on all
-  three seeds and with five times the gyro bias. M5 says the main cause was the
-  beam model, not the motion model as I predicted: per-beam ray casting with
-  sd 0.10 m over-weighted small range differences, and the likelihood field is
-  more forgiving.
+- **Open circuits are tracked better offline, not solved.** One measure for
+  both filters, share of time with lateral error above 1 m: Red Bull Ring 8 m/s
+  v1 23%, v2 0% on all three seeds; with gyro bias 0.01, v1 90% (ends 66 m
+  off), v2 9%; Red Bull Ring 5 m/s v1 1.3%, v2 6%. Every v2 excursion recovers
+  (last 10 s under 0.7 m on every run), but at 5 m/s v2 is worse than v1, with
+  two excursions (around 77 s and 170 s, peak 2.5 m).
+- **Which change mattered is not settled.** The ablation (scale and bias states
+  off, everything else v2) also tracks the 8 m/s recording, so the per-particle
+  states are not needed for that run. It cannot separate the beam model from
+  v2's wider slip-aware speed noise. The v1 diagnosis still stands: the cloud
+  was centimetres wide while the truth was metres away, and the scan preferred
+  the truth.
 - **Precision got worse where v1 already worked.** Bristol 0.06 to 0.13-0.24,
   Red Bull Ring 5 m/s 1.03 to 2.25. The likelihood field scores the end point
   against the nearest obstacle on the map, which is coarser than the expected
@@ -243,7 +249,8 @@ stated; v1 in brackets.
   the estimate closely, so the true line error equals the estimate error (6.0
   run: line error -0.81 m when lateral estimate error is +0.80 m). The error
   grows from about 21 s, first along the track (-0.45 m at 24 s), then sideways
-  at the next corner (+1.87 m at 30 s). An along-track error on a stretch with
+  at the next corner (+1.87 m at 30 s). The 8.5 run survives that stretch on
+  lap 1 and fails the same way on lap 2. An along-track error on a stretch with
   few returns makes the car turn in at the wrong place. Offline errors on the
   recordings driven on true pose do not predict this: closed loop the car's own
   errors change the path and what the lidar sees.

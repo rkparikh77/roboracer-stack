@@ -50,19 +50,22 @@ driven on the true pose; sideways error, 99th percentile:
 
 | Circuit | Dead reckoning, error after one lap | Filter v1 | Filter v2 |
 |---|---|---|---|
-| Bristol (walls all round) | 0.71 m | 0.06 m | 0.13 to 0.24 m |
+| Bristol (walls all round), three seeds | 0.71 m | 0.05 to 0.08 m | 0.13 to 0.24 m |
 | Red Bull Ring, 8 m/s, three seeds | 6.8 m | 1.6 to 2.1 m | 0.19 to 0.46 m |
+| Red Bull Ring, 5 m/s | 13.9 m | 1.03 m | 2.25 m |
 | Spa | 41 m | 0.39 m | 0.44 m |
 
-v1 lost the truth on open circuits: its beam model was too sharp, so the particle
-cloud stayed a few centimetres wide while slip and gyro bias moved the car away.
-v2 (likelihood-field beams, per-particle wheel-speed scale and gyro bias) keeps
-track on every recording, including five times the gyro bias, at about 6 ms per
-update. It is less precise where walls are close.
+v1 lost the truth on Red Bull Ring at 8 m/s: the particle cloud stayed a few centimetres
+wide while slip and gyro bias moved the car metres away. v2 (likelihood-field
+beams, slip-aware speed noise, per-particle wheel-speed scale and gyro bias)
+recovers from every excursion on every recording, including five times the gyro
+bias, at about 6 ms per update. It is not better everywhere: it is less precise
+where walls are close, and worse than v1 on Red Bull Ring at 5 m/s. Which of its
+changes matters most is not settled.
 
 **Driving on the estimate still fails.** On Red Bull Ring the car leaves the
 track at every limit tried: 28 to 30 s in at the two lower limits; at the
-highest it completes one lap (58.6 s) and leaves 63 s in. The error grows along the track on a stretch with few
+highest it completes one lap (58.6 s) and crashes 64 s in. One seed per limit. The error grows along the track on a stretch with few
 returns, and the car turns in at the wrong place. Predictions, verdicts and the
 full tables are in [PREDICTIONS_LOCALISATION.md](PREDICTIONS_LOCALISATION.md).
 
