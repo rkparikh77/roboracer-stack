@@ -162,3 +162,37 @@ afterwards with steering held (`sysid.py`): 7.9 m/s^2 from 7 to 1 m/s, so the
 Put the vertical curvature into the speed profile (less grip over a crest) and
 re-run the 8 m/s sweep. Prediction to register first: the crest corner stops being
 the limit, and both controllers gain a clean lap at a higher limit.
+
+## Follow-up: the speed command, not the crest (2026-12-15, before any run of the fix)
+
+The "crest" hypothesis was tested and is refuted. Measured tyre load through
+s = 134 to 142 is 0.95 to 0.98 of static, against 0.98 to 1.03 at the s = 219
+corner. The line itself never touches a kerb; the car reaches the kerb only after
+running 0.18 m wide.
+
+What differs at s = 141 (MPC, racing line, 6.0 m/s^2, 8 m/s cap, 2.6 m look-ahead):
+
+- The plan asks for +3.0 to +4.0 m/s^2 while curvature is still 0.25 to 0.13 1/m;
+  at s = 219 it asks for +1.2 to +2.4 at similar curvature.
+- Both controllers read their speed target 1.25 to 2.6 m ahead. At s = 140 the
+  command is 5.53 m/s against a plan of 4.40 and an actual 4.61.
+- The car's speed loop is stiff: `vehicle.xml` gives each wheel 10 N per m/s of
+  speed error (40 N per m/s in all, 3.55 kg), up to 34.6 N. A 1 m/s gap asks for
+  more than the motor's whole force. The car achieved +1.8 and +0.3 m/s^2 there,
+  with 0.66 m/s of side slip: the tyres were saturated.
+- On the exit the line runs 0.18 m from the kerb (grip 0.9); pure pursuit then
+  reaches gravel (0.55).
+
+Fix tested: both controllers read the planned speed at `s + v * tau`, with
+tau = 3.55 kg / 40 N per m/s = 0.089 s, the speed loop's own time constant. A
+first-order loop given that command follows a ramp in the plan with no steady
+lag. Steering is unchanged. A crest-aware profile is not built: the measured load
+change is too small to matter.
+
+| # | Prediction | Refuted if |
+|---|---|---|
+| F1 | 8 m/s cap, racing line: pure pursuit's highest clean limit rises from 5.0 to at least 6.0 m/s^2 (grid 4.5, 5.0, 5.5, 6.0, 7.5). | below 6.0 |
+| F2 | MPC's peak line error on the last lap at 6.0 falls from 0.247 m to under 0.10 m. | 0.10 m or more |
+| F3 | At every limit where both rules give a clean lap, flying lap time changes by less than 1%, for both controllers. | 1% or more anywhere |
+| F4 | At 7.5 both controllers still leave the track. | either completes a clean lap |
+| F5 | Stock 5 m/s cap, racing line, 7.5 m/s^2: peak error falls by more than half for both controllers (from 0.351 and 0.357 m). | less than half for either |
