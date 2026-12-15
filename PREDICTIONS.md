@@ -196,3 +196,58 @@ change is too small to matter.
 | F3 | At every limit where both rules give a clean lap, flying lap time changes by less than 1%, for both controllers. | 1% or more anywhere |
 | F4 | At 7.5 both controllers still leave the track. | either completes a clean lap |
 | F5 | Stock 5 m/s cap, racing line, 7.5 m/s^2: peak error falls by more than half for both controllers (from 0.351 and 0.357 m). | less than half for either |
+
+### Outcome of the speed-command fix (2026-12-15)
+
+Red Bull Ring, racing line. Flying lap (s), peak distance from the line on the
+last lap (m), off-track frames. "Old" is the look-ahead rule (2.6 m cap at 8 m/s,
+1.25 m at 5 m/s), "new" reads the plan v x 0.089 s ahead. Steering is identical.
+
+8 m/s cap:
+
+| Limit | PP old | PP new | MPC old | MPC new |
+|---|---|---|---|---|
+| 4.5 | 60.76, 0.193 | 60.66, 0.106 | 60.88, 0.045 | 60.78, 0.032 |
+| 5.0 | 60.06, 0.367 | 59.94, 0.112 | 60.16, 0.112 | 60.04, 0.050 |
+| 5.5 | off track (191) | 59.34, 0.116 | 59.60, 0.179 | 59.44, 0.034 |
+| 6.0 | off track (89) | 58.88, 0.120 | 59.18, 0.247 | 59.00, 0.123 |
+| 7.5 | off track (115) | 58.12, 0.532, off track (12) | off track | 58.28, 0.313 |
+
+Stock 5 m/s cap (peak error only; lap times moved by 0.04 s at most):
+PP 0.077, 0.075, 0.194, 0.351 old against 0.077, 0.073, 0.068, 0.266 new at
+3.0, 4.5, 6.0, 7.5; MPC 0.034, 0.024, 0.140, 0.357 old against 0.029, 0.028,
+0.083, 0.201 new.
+
+The first pure-pursuit runs of the fix silently used the old rule (a code edit
+that did not apply). They were deleted, the edit fixed, and every run now logs
+how far its speed command leads the plan: 99th percentile 0.26 to 0.27 m/s for
+pure pursuit under the new rule at 8 m/s, against 1.13 under the old.
+
+| # | Verdict | Evidence |
+|---|---|---|
+| F1 | Supported | pure pursuit's highest clean limit 6.0 (was 5.0); at 7.5 it has 12 off-track frames |
+| F2 | Refuted (narrowly) | MPC peak at 6.0 fell from 0.247 to 0.123 m, not under 0.10 |
+| F3 | Supported | largest change 0.3% (MPC at 6.0, 59.18 to 59.00 s); every change is faster |
+| F4 | Refuted | MPC finishes 7.5 cleanly (58.28 s, peak 0.313 m) |
+| F5 | Refuted | peak error at 7.5 fell 24% (PP) and 44% (MPC), not more than half |
+
+### What this changes
+
+- The corner at s = 141 was mainly a speed-command problem. With the new rule
+  the largest errors at 7.5 are spread over three corners (s = 221, 141, 275 for
+  the MPC) instead of concentrated at one.
+- E2 was measured under the old rule and no longer describes the controllers.
+  Under the new rule pure pursuit laps 0.1 to 0.2% faster than the MPC at every
+  limit both finish (it carries 0.1 to 0.2 m/s more through corners), the MPC
+  tracks two to three times tighter up to 5.5 and the same at 6.0, and the MPC
+  is clean one grid step higher (7.5 against 6.0). Best clean laps: 58.28 against
+  58.88 s (1.0%). The grid between 6.0 and 7.5 was not run, so the real gap in
+  limits is somewhere in that step.
+- The post hoc note that both controllers' errors grow with the limit (P6, E3)
+  now has a partial cause: part of that growth was the speed command. F5 shows it
+  is not all of it.
+
+### Next
+
+Fill the grid between 6.0 and 7.5 to place each controller's limit, then lidar
+localisation.

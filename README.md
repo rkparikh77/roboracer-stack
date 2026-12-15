@@ -15,18 +15,28 @@ Simulation only: nothing here has run on a car.
 
 ## Main results
 
-Flying laps on Red Bull Ring (1:10), same speed profile for every controller:
+Flying laps on Red Bull Ring (1:10), racing line, same speed profile and speed
+rule for both controllers:
 
-| Car speed cap | Shipped pure pursuit | Pure pursuit, racing line | MPC, racing line |
+| Car speed cap | Shipped pure pursuit | Pure pursuit, best clean lap | MPC, best clean lap |
 |---|---|---|---|
-| 5 m/s (stock) | 124.40 s | 90.04 s | 90.10 s |
-| 8 m/s, best clean lap | not run | 60.06 s | 59.18 s |
+| 5 m/s (stock) | 124.40 s | 89.92 s | 90.00 s |
+| 8 m/s | not run | 58.88 s (limit 6.0 m/s^2) | 58.28 s (limit 7.5 m/s^2) |
 
-At the stock cap almost all of the gain is the speed profile, the car is limited by
-top speed, and the controller makes no difference to lap time. At 8 m/s the racing
-line is worth about 4%, and the MPC stays on track at a higher cornering limit (6.0
-against 5.0 m/s^2), which is worth 1.5% in lap time. Both are limited by one corner at a hill crest. See
-`PREDICTIONS.md` for the refuted predictions and the limits of these runs.
+- At the stock cap almost all of the gain is the speed profile; the car is limited
+  by top speed, and the controller makes no difference to lap time.
+- At 8 m/s the racing line is worth about 4%.
+- The biggest single fix was not steering: reading the target speed 2.6 m ahead
+  made the car's stiff speed loop ask for full drive force mid-corner, and the
+  tyres slid. Reading it one speed-loop time constant (0.089 s) ahead raised pure
+  pursuit's clean limit from 5.0 to 6.0 m/s^2 and let the MPC finish at 7.5.
+- With that fix, the MPC tracks the line two to three times tighter at moderate
+  limits and stays clean one grid step higher; pure pursuit is 0.1 to 0.2% faster
+  where both finish.
+
+`PREDICTIONS.md` has every prediction made before the runs, including the ones
+that were refuted (a hill-crest explanation among them), and the limits of these
+results.
 
 ## Run
 
