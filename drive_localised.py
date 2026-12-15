@@ -2,7 +2,7 @@
 
 The controller gets the filter's (x, y, yaw) and the noisy wheel speed; the true
 pose is used only to score. Simulation only.
-usage: drive_localised.py TRACK CAP AY LINE_TAG DURATION [v1|v2] [seed=0]
+usage: drive_localised.py TRACK CAP AY LINE_TAG DURATION [v1|v2|v3|v3_nocal|v3_noslip] [seed=0]
 """
 import json
 import sys
@@ -12,7 +12,7 @@ import jax
 import numpy as np
 from roboracer_sim.lidar import build_lidar_tables
 from rstack.harness import DT, Sensors, body_state, gate, lap_times_from_gate, last_lap, make_env
-from rstack.localise import OdometryNoise, ParticleFilter, ParticleFilterV2
+from rstack.localise import FILTERS, HOLD_STEPS, OdometryNoise, ParticleFilter, ParticleFilterV2
 from rstack.mpc import SPEED_LOOP_TAU, Line, MPCConfig, MPCPolicy
 
 track, cap, ay, line_tag, duration = sys.argv[1], float(sys.argv[2]), sys.argv[3], sys.argv[4], float(sys.argv[5])
@@ -24,17 +24,28 @@ env = make_env(track, duration, max_speed=cap, lidar=True)
 sensors = Sensors(env)
 arrays = env.track_spec.to_numpy()
 tables = build_lidar_tables(np.asarray(arrays.heightfield_m, np.float32), np.asarray(arrays.origin_xy), np.asarray(arrays.cell_size_xy), env.config.lidar)
-pf = (ParticleFilterV2 if kind == "v2" else ParticleFilter)(tables, env.config.lidar, seed=seed)
+config, calibrate = FILTERS.get(kind, (None, False))
+pf = ParticleFilterV2(tables, env.config.lidar, config, seed=seed) if config else ParticleFilter(tables, env.config.lidar, seed=seed)
 csv = f"results/lines/{track}_mincurv_ay{ay}{line_tag}.csv"
 mpc = MPCPolicy(Line.from_csv(csv), MPCConfig(speed_lead_s=SPEED_LOOP_TAU))
 probe = Line.from_csv(csv)
 reset, step = jax.jit(env.reset), jax.jit(env.step)
 _, state = reset(jax.random.PRNGKey(0))
+bias, step_index = 0.0, 0
+if calibrate:  # stand still and average the gyro (it reads bias plus noise)
+    readings = []
+    for step_index in range(1, HOLD_STEPS + 1):
+        _, state, *_ = step(jax.random.fold_in(jax.random.PRNGKey(0), step_index), state, np.zeros(2, np.float32))
+        readings.append(sensors.read(state)[1] + noise.gyro_bias + noise.gyro_sigma * rng.standard_normal())
+    bias = float(np.mean(readings))
 xy0, yaw0, *_ = body_state(state)
-pf.reset(xy0[0], xy0[1], yaw0)  # known start pose
+if config:
+    pf.reset(xy0[0], xy0[1], yaw0, bias=bias)  # known start pose
+else:
+    pf.reset(xy0[0], xy0[1], yaw0)
 estimate, speed = (xy0[0], xy0[1], yaw0), 0.0
 truth, est, lap_times, offroad, update_ms, states = [], [], [], [], [], []
-for i in range(int(env.config.max_steps)):
+for i in range(step_index, int(env.config.max_steps)):
     action = np.array(mpc.control(np.array(estimate[:2]), estimate[2], speed), np.float32)
     _, state, _, done, info = step(jax.random.fold_in(jax.random.PRNGKey(0), i + 1), state, action)
     scan, gyro, wheel = sensors.read(state)
@@ -45,7 +56,7 @@ for i in range(int(env.config.max_steps)):
     update_ms.append((time.perf_counter() - t0) * 1e3)
     xy, yaw, vx, *_ = body_state(state)
     truth.append((xy[0], xy[1], yaw)); est.append(estimate); offroad.append(bool(info.offroad))
-    if kind == "v2":  # filter's own state for diagnosis: mean scale, mean bias, position spread, returning beams it uses, true speed
+    if config:  # filter's own state for diagnosis: mean scale, mean bias, position spread, returning beams it uses, true speed
         w = pf.weights
         states.append((w @ pf.particles[:, 3], w @ pf.particles[:, 4], float(np.sqrt(w @ np.sum((pf.particles[:, :2] - w @ pf.particles[:, :2]) ** 2, axis=1))),
                        int(np.sum(np.asarray(scan)[pf.beam_index] < env.config.lidar.max_range - 0.5)), float(vx), speed))
@@ -57,12 +68,13 @@ truth, est = np.array(truth), np.array(est)
 line_error = np.array([probe.project(p)[1] for p in truth[:, :2]])
 flying = last_lap(truth[:, :2], *gate(env))
 position_error = np.hypot(*(est[:, :2] - truth[:, :2]).T)
-row = dict(track=track, cap=cap, ay=float(ay), seed=seed, controller="mpc", pose="particle_filter", filter=kind, termination=str(info.termination_code),
+row = dict(track=track, cap=cap, ay=float(ay), seed=seed, calibrated_bias=round(bias, 5), controller="mpc", pose="particle_filter", filter=kind, termination=str(info.termination_code),
            sim_lap_times=[round(x, 2) for x in lap_times], flying_lap=round(lap_times[-1], 2) if len(lap_times) > 1 else None,
            gate_lap_times=[round(x, 2) for x in lap_times_from_gate(np.arange(1, len(truth) + 1) * DT, truth[:, :2], *gate(env))],
            peak_line_error=round(float(np.abs(line_error[flying]).max()), 3) if flying.any() else None,
            offroad_frames=int(np.sum(offroad)), steps=len(truth),
            position_error_p99=round(float(np.percentile(position_error[50:], 99)), 3), position_error_max=round(float(position_error[50:].max()), 3),
+           bias_state_10s=round(float(states[500 - step_index][1]), 5) if len(states) > 500 else None, bias_state_end=round(float(states[-1][1]), 5) if states else None,
            update_ms_median=round(float(np.median(update_ms[20:])), 1), update_ms_p99=round(float(np.percentile(update_ms[20:], 99)), 1))
 print(json.dumps(row), flush=True)
 with open("results/closed_loop_localised.jsonl", "a") as f:

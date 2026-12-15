@@ -3,6 +3,7 @@ import numpy as np
 from roboracer_sim.config import LidarConfig
 from roboracer_sim.lidar import build_lidar_tables, lidar_scan
 from rstack.localise import (
+    FILTERS,
     FilterConfig,
     FilterV2Config,
     ParticleFilterV2,
@@ -115,3 +116,23 @@ def test_v2_tracks_the_corridor_and_learns_the_wheel_scale():
     assert np.abs(est[100:, 0] - true[100:, 0]).max() < 0.15
     learned_scale = pf.weights @ pf.particles[:, 3]
     assert abs(learned_scale - 0.03 / 1.03) < 0.015  # wheel reads 3% high
+
+
+def test_v3_slip_state_slows_the_particles_and_decays():
+    """Mechanics only. Whether it stops the scale absorbing corner slip is scored on the recordings (N2):
+    a corridor toy with posts every 4 m did not reproduce that failure even for v2 (measured scale -0.002)."""
+    pf = ParticleFilterV2(open_ground(), LIDAR, FILTERS["v3"][0], seed=6)
+    pf.reset(0.0, 0.0, 0.0)
+    pf.particles[:, 3] = 0.0
+    pf.particles[:, 5] = 0.05
+    pf.predict(4.0, 0.0)  # first call: no wheel acceleration yet
+    assert abs(pf.particles[:, 0].mean() - 0.95 * 4.0 * 0.02) < 0.01  # speed used: wheel x (1 - scale - slip)
+    for _ in range(24):  # 0.5 s more at constant wheel speed
+        pf.predict(4.0, 0.0)
+    assert abs(pf.particles[:, 5].mean() - 0.05 * np.exp(-25 * 0.02 / 0.5)) < 0.003  # decays with tau 0.5 s
+
+
+def test_v3_bias_prior_sets_the_initial_bias():
+    pf = ParticleFilterV2(corridor(), LIDAR, FILTERS["v3"][0], seed=5)
+    pf.reset(0.0, 0.0, 0.0, bias=0.003)
+    assert abs(pf.particles[:, 4].mean() - 0.003) < 2e-4 and pf.particles[:, 4].std() < 0.0015

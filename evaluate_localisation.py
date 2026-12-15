@@ -1,6 +1,6 @@
 """Score dead reckoning and the particle filter on a recorded run. Simulation only.
 
-usage: evaluate_localisation.py RECORDING TRACK [pf] [bias=0.003] [scale=0.01] [seed=0] [filter=v1|v2|v2_v1motion]
+usage: evaluate_localisation.py RECORDING TRACK [pf] [bias=0.003] [scale=0.01] [seed=0] [filter=v1|v2|v2_v1motion|v3|v3_nocal|v3_noslip]
 Appends one JSON row per method to results/localisation.jsonl.
 """
 import json
@@ -11,7 +11,7 @@ import numpy as np
 from roboracer_sim.config import LidarConfig
 from roboracer_sim.lidar import build_lidar_tables
 from roboracer_sim.tracks import load_track
-from rstack.localise import FilterV2Config, OdometryNoise, ParticleFilter, ParticleFilterV2, dead_reckon, noisy_odometry
+from rstack.localise import FILTERS, HOLD_STEPS, OdometryNoise, ParticleFilter, ParticleFilterV2, dead_reckon, noisy_odometry
 from rstack.mpc import Line
 
 path, track = sys.argv[1], sys.argv[2]
@@ -79,15 +79,29 @@ if run_pf:
     lidar = LidarConfig(enabled=True)
     tables = build_lidar_tables(np.asarray(arrays.heightfield_m, np.float32), np.asarray(arrays.origin_xy), np.asarray(arrays.cell_size_xy), lidar)
     if kind == "v1":
-        pf = ParticleFilter(tables, lidar, seed=seed)
+        pf = ParticleFilter(tables, lidar, seed=seed); pf.reset(*start)
     else:
-        pf = ParticleFilterV2(tables, lidar, FilterV2Config(correlated=(kind == "v2")), seed=seed)
-    pf.reset(*start)
-    est, times = [], []
+        config, calibrate = FILTERS[kind]
+        pf = ParticleFilterV2(tables, lidar, config, seed=seed)
+        # recordings have no standstill hold: draw its gyro samples from the same noise model
+        still = noise.gyro_bias + noise.gyro_sigma * np.random.default_rng(seed + 1000).standard_normal(HOLD_STEPS)
+        pf.reset(*start, bias=float(still.mean()) if calibrate else 0.0)
+    est, times, bias_state = [], [], []
     scans = rec["scans"]  # NpzFile re-reads the whole array on every index; load once
     for i in range(len(truth)):
         t0 = time.perf_counter()
         est.append(pf.step(scans[i], speed[i], gyro[i]))
         times.append(time.perf_counter() - t0)
+        if kind != "v1":
+            bias_state.append(float(pf.weights @ pf.particles[:, 4]))
     times = np.array(times[20:]) * 1e3
-    summary("particle_filter", np.array(est), dict(update_ms_median=round(float(np.median(times)), 1), update_ms_p99=round(float(np.percentile(times, 99)), 1)))
+    extra = dict(update_ms_median=round(float(np.median(times)), 1), update_ms_p99=round(float(np.percentile(times, 99)), 1))
+    if bias_state:
+        extra.update(bias_state_10s=round(bias_state[500], 5), bias_state_end=round(bias_state[-1], 5))
+    if track == "red_bull_ring":  # along-track error where the zero-return stretch ends (s = 176), each lap
+        line._hint = None
+        s_truth = np.array([line.project(p)[0] for p in truth[:, :2]])
+        crossing = np.flatnonzero((s_truth[:-1] < 176) & (s_truth[1:] >= 176)) + 1
+        e_pf = frame_errors(np.array(est))
+        extra.update(along_at_s176=[round(float(e_pf[i, 0]), 3) for i in crossing])
+    summary("particle_filter", np.array(est), extra)

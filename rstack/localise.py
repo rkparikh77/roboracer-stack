@@ -166,13 +166,17 @@ class FilterV2Config:
     scale_walk: float = 0.001
     bias_init: float = 0.005  # per-particle gyro bias, rad/s
     bias_walk: float = 2e-5
-    correlated: bool = True  # False: v1's motion model (for the ablation)
+    correlated: bool = True  # False: no scale or bias states (the v2 ablation)
+    # v3: a per-particle drive-slip ratio that decays with drive_slip_tau; noise 0 = off (v2)
+    drive_slip_sigma: float = 0.0
+    drive_slip_sigma_accel: float = 0.0  # extra per-step noise per m/s^2 of wheel acceleration
+    drive_slip_tau: float = 0.5  # s
     init_xy_sigma: float = 0.05
     init_yaw_sigma: float = 0.02
 
 
 class ParticleFilterV2:
-    """Particles carry (x, y, yaw, speed-scale error, gyro bias); likelihood-field beams."""
+    """Particles carry (x, y, yaw, speed-scale error, gyro bias, drive slip); likelihood-field beams."""
 
     def __init__(self, tables: LidarTables, lidar: LidarConfig, config: FilterV2Config = FilterV2Config(), seed: int = 0) -> None:
         self.config, self.lidar = config, lidar
@@ -183,7 +187,7 @@ class ParticleFilterV2:
         self.beam_index = np.arange(config.beams) * config.beam_stride
         full = -lidar.fov / 2.0 + np.arange(lidar.num_beams) * lidar.angle_increment
         self.angles = full[self.beam_index]
-        self.particles = np.zeros((config.particles, 5))
+        self.particles = np.zeros((config.particles, 6))
         self.weights = np.full(config.particles, 1.0 / config.particles)
         self._last_speed, self._accel = None, 0.0
 
@@ -196,14 +200,16 @@ class ParticleFilterV2:
         value = self.distance[np.clip(row, 0, rows - 1), np.clip(column, 0, columns - 1)]
         return np.where(inside, value, 2.0 * self.lidar.max_range)
 
-    def reset(self, x: float, y: float, yaw: float) -> None:
+    def reset(self, x: float, y: float, yaw: float, bias: float = 0.0) -> None:
+        """bias: prior mean of the gyro bias, e.g. the mean gyro reading while standing still."""
         c, n = self.config, self.config.particles
         self.particles = np.c_[
             x + c.init_xy_sigma * self.rng.standard_normal(n),
             y + c.init_xy_sigma * self.rng.standard_normal(n),
             yaw + c.init_yaw_sigma * self.rng.standard_normal(n),
             (c.scale_init if c.correlated else 0.0) * self.rng.standard_normal(n),
-            (c.bias_init if c.correlated else 0.0) * self.rng.standard_normal(n),
+            bias + (c.bias_init if c.correlated else 0.0) * self.rng.standard_normal(n),
+            np.zeros(n),
         ]
         self.weights = np.full(n, 1.0 / n)
         self._last_speed, self._accel = None, 0.0
@@ -217,7 +223,10 @@ class ParticleFilterV2:
         if c.correlated:
             p[:, 3] += c.scale_walk * self.rng.standard_normal(n)
             p[:, 4] += c.bias_walk * self.rng.standard_normal(n)
-        v = speed * (1.0 - p[:, 3]) + sigma_v * self.rng.standard_normal(n)
+        if c.drive_slip_sigma > 0.0:
+            sigma_slip = c.drive_slip_sigma + c.drive_slip_sigma_accel * abs(self._accel)
+            p[:, 5] = np.exp(-dt / c.drive_slip_tau) * p[:, 5] + sigma_slip * self.rng.standard_normal(n)
+        v = speed * (1.0 - p[:, 3] - p[:, 5]) + sigma_v * self.rng.standard_normal(n)
         w = yaw_rate - p[:, 4] + c.yaw_rate_sigma * self.rng.standard_normal(n)
         side = c.slip_sigma * self.rng.standard_normal(n)
         heading = p[:, 2] + 0.5 * w * dt
@@ -268,3 +277,15 @@ class ParticleFilterV2:
         self.predict(speed, yaw_rate)
         self.update(scan)
         return self.estimate()
+
+
+V3 = FilterV2Config(bias_init=0.001, drive_slip_sigma=0.002, drive_slip_sigma_accel=0.0008)
+# name -> (config, use the standstill gyro calibration as the bias prior)
+FILTERS = {
+    "v2": (FilterV2Config(), False),
+    "v2_v1motion": (FilterV2Config(correlated=False), False),
+    "v3": (V3, True),
+    "v3_nocal": (replace(V3, bias_init=0.005), False),
+    "v3_noslip": (replace(V3, drive_slip_sigma=0.0, drive_slip_sigma_accel=0.0), True),
+}
+HOLD_STEPS = 50  # v3: stand still for 1 s at the start to measure the gyro bias
