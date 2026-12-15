@@ -18,6 +18,7 @@ from roboracer_sim import (
     ObservationConfig,
     ResetConfig,
     RewardConfig,
+    LidarConfig,
     TrackConfig,
     VehicleConfig,
     make,
@@ -27,13 +28,14 @@ DT = 0.02  # control period: 2 ms physics x decimation 10
 
 
 def make_env(
-    track: Any, duration: float, allow_offroad: bool = False, max_speed: float = 5.0
+    track: Any, duration: float, allow_offroad: bool = False, max_speed: float = 5.0, lidar: bool = False
 ) -> Any:
     """``max_speed`` is the car's target-speed cap (5 m/s is the simulator default)."""
     return make(
         EnvConfig(
             backend="mjx",
             vehicle=VehicleConfig(maximum_target_speed=max_speed),
+            lidar=LidarConfig(enabled=lidar),
             track=TrackConfig(track=track),
             reset=ResetConfig(mode="authored", authored_spawn_index=0),
             observation=ObservationConfig(mode="state"),
@@ -194,3 +196,29 @@ def run(
         termination=_termination_reason(info, done) if info is not None else "none",
         solve_ms=np.asarray(solve),
     )
+
+
+class Sensors:
+    """What a real car could read: lidar scan, gyro yaw rate, mean wheel speed."""
+
+    def __init__(self, env: Any) -> None:
+        import mujoco
+
+        model = env.model_mujoco
+        gyro = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_SENSOR, "gyro")
+        self.gyro = int(model.sensor_adr[gyro])  # 3-axis, body frame
+        self.wheels = np.asarray(env._joint_addresses.wheel_qvel)
+        self.radius = float(env.config.vehicle.wheel_radius)
+        self._scan = jax.jit(env._lidar)
+
+    def read(self, state: Any) -> tuple[np.ndarray, float, float]:
+        data = state.data
+        scan = np.asarray(self._scan(data, state.step))
+        # Yaw rate about the world vertical: the body-frame gyro projected onto
+        # "up" in the body frame. shortcut: roll and pitch come from the true
+        # orientation (an IMU attitude filter estimates them well; yaw it cannot).
+        w, x, y, z = np.asarray(data.qpos, dtype=np.float64)[3:7]
+        up_in_body = np.array([2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)])
+        gyro = float(np.asarray(data.sensordata)[self.gyro : self.gyro + 3] @ up_in_body)
+        speed = float(np.mean(np.asarray(data.qvel)[self.wheels])) * self.radius
+        return scan, gyro, speed

@@ -1,0 +1,64 @@
+"""Drive the MPC on the particle filter's estimate instead of the true pose.
+
+The controller gets the filter's (x, y, yaw) and the noisy wheel speed; the true
+pose is used only to score. Simulation only.
+usage: drive_localised.py TRACK CAP AY LINE_TAG DURATION
+"""
+import json
+import sys
+import time
+
+import jax
+import numpy as np
+from roboracer_sim.lidar import build_lidar_tables
+from rstack.harness import DT, Sensors, body_state, gate, lap_times_from_gate, last_lap, make_env
+from rstack.localise import OdometryNoise, ParticleFilter
+from rstack.mpc import SPEED_LOOP_TAU, Line, MPCConfig, MPCPolicy
+
+track, cap, ay, line_tag, duration = sys.argv[1], float(sys.argv[2]), sys.argv[3], sys.argv[4], float(sys.argv[5])
+noise = OdometryNoise()
+rng = np.random.default_rng(0)
+env = make_env(track, duration, max_speed=cap, lidar=True)
+sensors = Sensors(env)
+arrays = env.track_spec.to_numpy()
+tables = build_lidar_tables(np.asarray(arrays.heightfield_m, np.float32), np.asarray(arrays.origin_xy), np.asarray(arrays.cell_size_xy), env.config.lidar)
+pf = ParticleFilter(tables, env.config.lidar, seed=0)
+csv = f"results/lines/{track}_mincurv_ay{ay}{line_tag}.csv"
+mpc = MPCPolicy(Line.from_csv(csv), MPCConfig(speed_lead_s=SPEED_LOOP_TAU))
+probe = Line.from_csv(csv)
+reset, step = jax.jit(env.reset), jax.jit(env.step)
+_, state = reset(jax.random.PRNGKey(0))
+xy0, yaw0, *_ = body_state(state)
+pf.reset(xy0[0], xy0[1], yaw0)  # known start pose
+estimate, speed = (xy0[0], xy0[1], yaw0), 0.0
+truth, est, lap_times, offroad, update_ms = [], [], [], [], []
+for i in range(int(env.config.max_steps)):
+    action = np.array(mpc.control(np.array(estimate[:2]), estimate[2], speed), np.float32)
+    _, state, _, done, info = step(jax.random.fold_in(jax.random.PRNGKey(0), i + 1), state, action)
+    scan, gyro, wheel = sensors.read(state)
+    gyro += noise.gyro_bias + noise.gyro_sigma * rng.standard_normal()
+    speed = wheel * (1 + noise.speed_scale) + noise.speed_sigma * rng.standard_normal()
+    t0 = time.perf_counter()
+    estimate = pf.step(scan, speed, gyro)
+    update_ms.append((time.perf_counter() - t0) * 1e3)
+    xy, yaw, *_ = body_state(state)
+    truth.append((xy[0], xy[1], yaw)); est.append(estimate); offroad.append(bool(info.offroad))
+    if bool(info.lap_completed):
+        lap_times.append(float(info.last_lap_time))
+    if bool(done):
+        break
+truth, est = np.array(truth), np.array(est)
+line_error = np.array([probe.project(p)[1] for p in truth[:, :2]])
+flying = last_lap(truth[:, :2], *gate(env))
+position_error = np.hypot(*(est[:, :2] - truth[:, :2]).T)
+row = dict(track=track, cap=cap, ay=float(ay), controller="mpc", pose="particle_filter", termination=str(info.termination_code),
+           sim_lap_times=[round(x, 2) for x in lap_times], flying_lap=round(lap_times[-1], 2) if len(lap_times) > 1 else None,
+           gate_lap_times=[round(x, 2) for x in lap_times_from_gate(np.arange(1, len(truth) + 1) * DT, truth[:, :2], *gate(env))],
+           peak_line_error=round(float(np.abs(line_error[flying]).max()), 3) if flying.any() else None,
+           offroad_frames=int(np.sum(offroad)), steps=len(truth),
+           position_error_p99=round(float(np.percentile(position_error[50:], 99)), 3), position_error_max=round(float(position_error[50:].max()), 3),
+           update_ms_median=round(float(np.median(update_ms[20:])), 1), update_ms_p99=round(float(np.percentile(update_ms[20:], 99)), 1))
+print(json.dumps(row), flush=True)
+with open("results/closed_loop_localised.jsonl", "a") as f:
+    f.write(json.dumps(row) + "\n")
+np.savez_compressed(f"results/traces/{track}_mpc_pf_ay{ay}{line_tag}.npz", truth=truth, est=est, line_error=line_error, offroad=np.array(offroad))

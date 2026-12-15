@@ -57,3 +57,61 @@ Red Bull Ring, 8 m/s cap, lead speed rule, racing line. True-pose reference at
 |---|---|---|
 | L6 | At 6.0 the lap is clean and within 1% of the true-pose lap time; peak true line error rises by less than 0.15 m. | off track, slower by 1% or more, or error rises by 0.15 m or more |
 | L7 | On the grid 6.0, 7.0, 8.5, the highest clean limit on the estimated pose is 7.0 or lower (true pose: at least 8.5). | clean at 8.5 |
+
+## Setup change made before any scoring
+
+The first recordings integrated only the gyro axis normal to the car's floor. On
+Bristol's banked turns that axis sees only part of the turn about the vertical,
+so both dead reckoning and the filter lost track (errors of 8 to 16 m). The yaw
+rate is now the 3-axis gyro projected onto the vertical, using the true roll and
+pitch: a third idealisation (an IMU attitude filter estimates roll and pitch well;
+yaw it cannot). Integrated heading then matches the truth to 0.4% over 20 s on
+Bristol. All results below use this. Predictions unchanged.
+
+## Outcome (2026-12-15)
+
+Filter exactly as specified above. One recording per circuit, MPC driving on the
+true pose. Errors in the line frame at the true position, from 1 s on.
+
+| Recording | Method | Lateral p99 / max (m) | Along p99 / max (m) | After one lap (m) | Update ms median / p99 |
+|---|---|---|---|---|---|
+| Bristol, 5 m/s | dead reckoning | 0.79 / 0.82 | 1.27 / 1.28 | 0.71 | |
+| Bristol, 5 m/s | particle filter | 0.058 / 0.061 | 0.21 / 0.27 | 0.05 | 16.7 / 20.0 |
+| Red Bull Ring, 5 m/s | dead reckoning | 30.1 / 31.1 | 37.0 / 39.4 | 13.9 | |
+| Red Bull Ring, 5 m/s | particle filter | 1.03 / 1.10 | 0.56 / 0.60 | 0.52 | 67.4 / 79.6 |
+| Red Bull Ring, 8 m/s | dead reckoning | 17.0 / 17.7 | 21.4 / 23.0 | 6.82 | |
+| Red Bull Ring, 8 m/s | particle filter | 2.11 / 2.15 | 1.87 / 2.16 | 0.30 | 44.6 / 53.5 |
+| Spa, 5 m/s | dead reckoning | 94.0 / 103 | 71.7 / 74.7 | 41.1 | |
+| Spa, 5 m/s | particle filter | 0.39 / 0.44 | 0.43 / 0.51 | 0.15 | 113.6 / 134.8 |
+
+Noise sweep, Red Bull Ring at 8 m/s, error after one lap. Dead reckoning: 2.1 m
+with no added noise (wheel slip and the gyro's one-step lag alone), 6.8 m at
+the default bias, 28.5 m at 0.01 rad/s. Particle filter: 0.30 m at the default,
+0.40 m at 3% scale error, 24.2 m at 0.01 rad/s bias (it loses track).
+
+Closed loop, Red Bull Ring, 8 m/s cap: at 6.0, 7.0 and 8.5 the car hits a wall at
+the first corner (s = 44 m, t = 6.4 s) with the estimate 1.5 m off. The error
+comes from the launch down the blind start straight: wheel speed reads high while
+the tyres slip.
+
+| # | Verdict | Evidence |
+|---|---|---|
+| L1 | Supported | dead reckoning 6.82 m (8 m/s) and 13.9 m (5 m/s) from the truth after one lap |
+| L2 | Refuted | Bristol 0.058 m, but Spa 0.39 m |
+| L3 | Refuted | the maximum (1.10 and 2.15 m) is not inside a blind stretch: the error grows there (about 22 mm per 0.2 s) and decays about ten times more slowly after, so it peaks just after one |
+| L4 | Refuted | Red Bull Ring lateral is larger (2.11 against 1.87 m at 8 m/s; 1.03 against 0.56 at 5 m/s) |
+| L5 | Refuted | median 16.7 to 113.6 ms; the cost grows with open space near walls, where rays take many short steps |
+| L6 | Refuted | collision at the first corner at every limit |
+| L7 | Supported, trivially | no limit gives a clean lap |
+
+## Reading (post hoc)
+
+- The lidar is worth 10 to 100 times less error than odometry alone, but on
+  these open circuits the filter as specified is not good enough to drive on.
+- Two failure modes are visible in the traces. Wheel slip under hard
+  acceleration and braking pushes the estimate along the track faster than
+  the motion model's 3% speed noise allows. And once the particles have all
+  drifted a metre off, none is near the truth, so returning scans correct the
+  estimate slowly (particle deprivation).
+- The pre-registered limits stay as written. Fixes are a new step with new
+  predictions.
