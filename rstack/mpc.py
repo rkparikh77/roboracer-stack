@@ -17,6 +17,21 @@ from scipy.optimize import lsq_linear
 from rstack.raceline import geometry, smooth_closed
 
 
+# Speed-loop time constant (s): car mass / (4 wheels x 10 N per m/s), from the
+# simulator's vehicle.xml velocity actuators.
+SPEED_LOOP_TAU = 3.55 / 40.0
+
+
+def speed_command(line: "Line", s: float, vx: float, lead_s: float = SPEED_LOOP_TAU) -> float:
+    """Planned speed ``lead_s`` seconds ahead of the car along the line.
+
+    A first-order speed loop with time constant ``lead_s`` given this command
+    follows a ramp in the plan with no steady lag, so the drive force matches the
+    planned acceleration instead of saturating.
+    """
+    return float(line.at(np.array([s + max(vx, 0.0) * lead_s]))[1][0])
+
+
 class Line:
     """A closed reference line with arc length, heading, curvature and speed."""
 
@@ -80,6 +95,9 @@ class MPCConfig:
     base_lookahead: float = 0.60
     speed_lookahead_gain: float = 0.25
     maximum_lookahead: float = 1.25
+    # if set, ignore the three look-ahead fields above for speed and use
+    # speed_command with this lead time instead
+    speed_lead_s: float | None = None
 
 
 def solve_steering(
@@ -150,6 +168,8 @@ class MPCPolicy:
         kappas, _ = self.line.at(positions)
         steer = float(solve_steering(lateral, heading_error, speeds, kappas, self.previous_steer, config)[0])
         self.previous_steer = steer
+        if config.speed_lead_s is not None:
+            return steer, speed_command(self.line, s, vx, config.speed_lead_s)
         lookahead = np.clip(
             config.base_lookahead + config.speed_lookahead_gain * max(vx, 0.0),
             config.base_lookahead,

@@ -7,7 +7,8 @@ import numpy as np
 from roboracer_sim.tracks import load_track
 from rstack.baseline import pure_pursuit
 from rstack.harness import gate, lap_times_from_gate, last_lap, make_env, run
-from rstack.mpc import Line, MPCConfig, MPCPolicy
+from rstack.harness import body_state
+from rstack.mpc import SPEED_LOOP_TAU, Line, MPCConfig, MPCPolicy, speed_command
 
 import os
 TAG = os.environ.get("RS_TAG", "")
@@ -21,7 +22,22 @@ LINE_TAG = os.environ.get("RS_LINE_TAG", "")
 # share this cap or they run different speed plans. 1.25 m is the simulator's
 # value, set for 5 m/s; at 7+ m/s pure pursuit weaves and spins with it.
 LOOKAHEAD = float(os.environ.get("RS_LOOKAHEAD", 1.25))
+# "lookahead": speed read at the steering look-ahead point (the simulator's rule);
+# "lead": speed read v * tau ahead, tau the speed loop's time constant.
+RULE = os.environ.get("RS_SPEED_RULE", "lookahead")
 env = make_env(track, duration, max_speed=CAP)
+
+def with_lead_speed(policy, own_line):
+    """Keep pure pursuit's steering; replace its speed with the shared lead rule."""
+
+    def wrapped(state):
+        action = np.array(policy(state), dtype=np.float32)
+        xy, _, vx, _, _ = body_state(state)
+        action[1] = speed_command(own_line, own_line.project(xy)[0], vx)
+        return action
+
+    return wrapped
+
 
 for config in configs:
     controller, line_name = config.split(":")
@@ -32,7 +48,7 @@ for config in configs:
         policy, _ = pure_pursuit(env, path=csv, authored_speed_scale=1.0, maximum_speed=CAP,
                                  maximum_lateral_acceleration=50.0, steering_limit=0.4189, minimum_speed=0.5, maximum_lookahead=LOOKAHEAD)
     else:
-        policy = MPCPolicy(line, MPCConfig(maximum_lookahead=LOOKAHEAD))
+        policy = MPCPolicy(line, MPCConfig(maximum_lookahead=LOOKAHEAD, speed_lead_s=SPEED_LOOP_TAU if RULE == "lead" else None))
     r = run(env, policy)
     # distance from the intended line, measured the same way for both controllers
     probe = Line.from_csv(csv)
@@ -41,7 +57,7 @@ for config in configs:
     gate_laps = lap_times_from_gate(r.t, r.xy, *gate(env))
     np.savez_compressed(f"results/traces/{track}_{controller}_{line_name}_ay{ay}{TAG}.npz", t=r.t, xy=r.xy, vx=r.vx, vy=r.vy, yaw_rate=r.yaw_rate, action=r.action, line_error=line_error, offroad=r.offroad)
     flying = last_lap(r.xy, *gate(env))
-    row = dict(cap=CAP, lookahead=LOOKAHEAD, track=track, ay=float(ay), controller=controller, line=line_name, termination=r.termination,
+    row = dict(cap=CAP, lookahead=LOOKAHEAD, speed_rule=RULE, track=track, ay=float(ay), controller=controller, line=line_name, termination=r.termination,
         sim_lap_times=[round(x, 2) for x in r.sim_lap_times], my_lap_times=[round(x, 2) for x in laps], gate_lap_times=[round(x, 2) for x in gate_laps],
         flying_lap=round(r.sim_lap_times[-1], 2) if len(r.sim_lap_times) > 1 else None,
         peak_line_error=round(float(np.abs(line_error[flying]).max()), 3) if flying.any() else None,

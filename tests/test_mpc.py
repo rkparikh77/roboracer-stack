@@ -1,5 +1,5 @@
 import numpy as np
-from rstack.mpc import Line, MPCConfig, MPCPolicy, solve_steering
+from rstack.mpc import SPEED_LOOP_TAU, Line, MPCConfig, MPCPolicy, solve_steering, speed_command
 from test_raceline import circle, stadium
 
 CFG = MPCConfig()
@@ -57,3 +57,30 @@ def test_closed_loop_tracks_a_stadium_and_recovers_from_an_offset():
     assert abs(errors[0]) > 0.3
     assert np.abs(errors[100:]).max() < 0.05  # converged within 2 s and held round both corners
     assert np.abs(np.diff(steers)).max() < 0.2  # no chatter
+
+
+def test_lead_speed_follows_a_ramp_where_lookahead_overshoots():
+    """First-order speed loop on a straight whose planned speed rises 0.5 m/s per m."""
+    x = np.arange(0.0, 200.0, 0.1)
+    xy = np.c_[x, np.zeros_like(x)]
+    xy = np.r_[xy, np.c_[x[::-1], np.full_like(x, -5.0)]]  # a closed loop; only the first leg is driven
+    plan = np.r_[np.clip(2.0 + 0.5 * x, 0, 7.0), np.full_like(x, 7.0)]
+    line = Line(xy, plan)
+    tau = SPEED_LOOP_TAU
+
+    def drive(command):
+        line._hint = None
+        pos, v, worst_gap, worst_force = 0.0, 2.0, 0.0, 0.0
+        for _ in range(int(1.5 / 0.002)):
+            planned = 2.0 + 0.5 * pos
+            accel = (command(pos, v) - v) / tau
+            worst_gap = max(worst_gap, v - planned)
+            worst_force = max(worst_force, accel / (0.5 * v))  # actual / planned acceleration
+            v += accel * 0.002
+            pos += v * 0.002
+        return worst_gap, worst_force
+
+    gap, ratio = drive(lambda pos, v: speed_command(line, pos, v, tau))
+    assert gap < 0.01 and ratio < 1.05  # never ahead of the plan, never pushes harder than it
+    gap, ratio = drive(lambda pos, v: float(line.at(np.array([pos + 1.25 + 0.25 * v]))[1][0]))
+    assert ratio > 2.0  # the look-ahead rule asks for more than twice the planned acceleration
