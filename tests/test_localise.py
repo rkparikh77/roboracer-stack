@@ -4,6 +4,8 @@ from roboracer_sim.config import LidarConfig
 from roboracer_sim.lidar import build_lidar_tables, lidar_scan
 from rstack.localise import (
     FilterConfig,
+    FilterV2Config,
+    ParticleFilterV2,
     OdometryNoise,
     ParticleFilter,
     dead_reckon,
@@ -70,3 +72,46 @@ def test_filter_beats_dead_reckoning_in_a_corridor():
     assert lateral[100:].max() < 0.05
     assert along[100:].max() < 0.15  # the posts make along-track observable
     assert np.abs(dr[-1, 0] - true[-1, 0]) > 0.5  # 3% scale error over 24 m
+
+
+def open_ground():
+    heights = np.zeros((200, 600), np.float32)
+    return build_lidar_tables(heights, np.array([-10.0, -15.0]), np.array([CELL, CELL]), LIDAR)
+
+
+def test_v2_cloud_spreads_along_track_where_the_lidar_is_blind():
+    """30 m on open ground with wheel speed reading 3% high: the cloud must still contain the truth."""
+    tables = open_ground()
+    pf = ParticleFilterV2(tables, LIDAR, seed=3)
+    pf.reset(0.0, 0.0, 0.0)
+    for i in range(int(30.0 / 4.0 / 0.02)):
+        pf.step(scan_from(tables, 4.0 * 0.02 * (i + 1), 0.0, 0.0, step=i), 4.0 * 1.03, 0.0)
+    xs = pf.particles[:, 0]
+    sd = np.sqrt(pf.weights @ (xs - pf.weights @ xs) ** 2)
+    assert sd > 0.5  # the v1 cloud stayed a few centimetres wide here
+    assert abs(pf.weights @ xs - 30.0 * 1.03) < 0.2  # the mean still follows the wheel
+    assert abs(30.0 - pf.weights @ xs) < 2.0 * sd  # the truth is inside the cloud
+
+
+def test_v2_free_space_check_penalises_a_pose_whose_beams_would_hit_a_wall():
+    tables = corridor()
+    pf = ParticleFilterV2(tables, LIDAR)
+    scan = scan_from(tables, 20.0, 0.0, 0.0, noisy=False)
+    right, wrong = pf.log_likelihood(np.array([[20.0, 0.0, 0.0, 0, 0], [20.0, 0.8, 0.0, 0, 0]]), scan)
+    assert right > wrong + 10.0
+
+
+def test_v2_tracks_the_corridor_and_learns_the_wheel_scale():
+    tables = corridor()
+    steps, speed, amplitude, omega = 600, 4.0, 0.15, 0.8
+    t = np.arange(steps) * 0.02
+    yaw_rate = -amplitude * omega * np.sin(omega * t)
+    true = dead_reckon(0.0, 0.0, amplitude, yaw_rate, np.full(steps, speed))
+    gyro, wheel = noisy_odometry(yaw_rate, np.full(steps, speed), OdometryNoise(gyro_bias=0.01, speed_scale=0.03), seed=1)
+    pf = ParticleFilterV2(tables, LIDAR, FilterV2Config(particles=300), seed=2)
+    pf.reset(0.0, 0.0, amplitude)
+    est = np.array([pf.step(scan_from(tables, *true[i], step=i), wheel[i], gyro[i]) for i in range(steps)])
+    assert np.abs(est[100:, 1] - true[100:, 1]).max() < 0.05
+    assert np.abs(est[100:, 0] - true[100:, 0]).max() < 0.15
+    learned_scale = pf.weights @ pf.particles[:, 3]
+    assert abs(learned_scale - 0.03 / 1.03) < 0.015  # wheel reads 3% high

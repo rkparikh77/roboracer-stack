@@ -1,6 +1,6 @@
 """Score dead reckoning and the particle filter on a recorded run. Simulation only.
 
-usage: evaluate_localisation.py RECORDING TRACK [pf] [bias=0.003] [scale=0.01] [seed=0]
+usage: evaluate_localisation.py RECORDING TRACK [pf] [bias=0.003] [scale=0.01] [seed=0] [filter=v1|v2|v2_v1motion]
 Appends one JSON row per method to results/localisation.jsonl.
 """
 import json
@@ -11,7 +11,7 @@ import numpy as np
 from roboracer_sim.config import LidarConfig
 from roboracer_sim.lidar import build_lidar_tables
 from roboracer_sim.tracks import load_track
-from rstack.localise import OdometryNoise, ParticleFilter, dead_reckon, noisy_odometry
+from rstack.localise import FilterV2Config, OdometryNoise, ParticleFilter, ParticleFilterV2, dead_reckon, noisy_odometry
 from rstack.mpc import Line
 
 path, track = sys.argv[1], sys.argv[2]
@@ -19,6 +19,7 @@ options = dict(a.split("=") for a in sys.argv[3:] if "=" in a)
 run_pf = "pf" in sys.argv[3:]
 noise = OdometryNoise(gyro_bias=float(options.get("bias", 0.003)), speed_scale=float(options.get("scale", 0.01)))
 seed = int(options.get("seed", 0))
+kind = options.get("filter", "v1")
 rec = np.load(path)
 truth, start = rec["truth"], rec["start"]
 gyro, speed = noisy_odometry(rec["gyro"], rec["speed"], noise, seed)
@@ -60,7 +61,7 @@ def summary(method, est, extra):
     lat, along = np.abs(e[use, 1]), np.abs(e[use, 0])
     worst = int(np.argmax(np.abs(e[:, 1]) * (np.arange(len(e)) >= 50)))
     k = lap_index()
-    row = dict(track=track, recording=path, method=method, bias=noise.gyro_bias, scale=noise.speed_scale, seed=seed,
+    row = dict(track=track, recording=path, method=method, filter=kind if method != "dead_reckoning" else None, bias=noise.gyro_bias, scale=noise.speed_scale, seed=seed,
                steps=len(truth), lateral_p99=round(float(np.percentile(lat, 99)), 3), lateral_max=round(float(lat.max()), 3),
                along_p99=round(float(np.percentile(along, 99)), 3), along_max=round(float(along.max()), 3),
                heading_p99=round(float(np.percentile(np.abs(e[use, 2]), 99)), 4),
@@ -69,7 +70,7 @@ def summary(method, est, extra):
     print(json.dumps(row), flush=True)
     with open("results/localisation.jsonl", "a") as f:
         f.write(json.dumps(row) + "\n")
-    np.save(f"results/raw/{path.split('/')[-1][:-4]}_{method}_b{noise.gyro_bias}_s{noise.speed_scale}.npy", e)
+    np.save(f"results/raw/{path.split('/')[-1][:-4]}_{method}{'_' + kind if method != 'dead_reckoning' else ''}_b{noise.gyro_bias}_s{noise.speed_scale}_seed{seed}.npy", e)
 
 
 summary("dead_reckoning", dead_reckon(*start, gyro, speed), {})
@@ -77,7 +78,10 @@ if run_pf:
     spec = load_track(track); arrays = spec.to_numpy()
     lidar = LidarConfig(enabled=True)
     tables = build_lidar_tables(np.asarray(arrays.heightfield_m, np.float32), np.asarray(arrays.origin_xy), np.asarray(arrays.cell_size_xy), lidar)
-    pf = ParticleFilter(tables, lidar, seed=seed)
+    if kind == "v1":
+        pf = ParticleFilter(tables, lidar, seed=seed)
+    else:
+        pf = ParticleFilterV2(tables, lidar, FilterV2Config(correlated=(kind == "v2")), seed=seed)
     pf.reset(*start)
     est, times = [], []
     for i in range(len(truth)):
