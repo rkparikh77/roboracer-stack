@@ -73,7 +73,10 @@ run that has one. (My first independent timer, from track progress, was up to
 lap there. It is not used for any result.) One run per setting: the simulator
 is deterministic, so there are no error bars.
 
-### Stock 5 m/s cap, shared speed profile at 6 m/s^2
+### Stock 5 m/s cap, shared speed profile at 6 m/s^2 (old speed rule)
+
+Bristol, Spa and the centre lines were not rerun under the later speed rule, so
+the Spa finding in P4 (MPC tracks worse there) is untested under it.
 
 | Circuit | Shipped pure pursuit | PP, centre | MPC, centre | PP, racing line | MPC, racing line |
 |---|---|---|---|---|---|
@@ -86,7 +89,7 @@ Peak distance from the line, m (PP / MPC): Bristol 0.054 / 0.019 centre, 0.041 /
 0.302, 0.110 / 0.134. Red Bull Ring racing line by limit: 3.0: 0.077 / 0.034;
 4.5: 0.075 / 0.024; 6.0: 0.194 / 0.140; 7.5: 0.351 / 0.357.
 
-### 8 m/s cap, Red Bull Ring
+### 8 m/s cap, Red Bull Ring (old speed rule)
 
 Flying lap (s) and peak distance from the line (m). Both controllers read their
 target speed at the look-ahead point, so they share one look-ahead cap (2.6 m).
@@ -211,7 +214,13 @@ last lap (m), off-track frames. "Old" is the look-ahead rule (2.6 m cap at 8 m/s
 | 5.0 | 60.06, 0.367 | 59.94, 0.112 | 60.16, 0.112 | 60.04, 0.050 |
 | 5.5 | off track (191) | 59.34, 0.116 | 59.60, 0.179 | 59.44, 0.034 |
 | 6.0 | off track (89) | 58.88, 0.120 | 59.18, 0.247 | 59.00, 0.123 |
+| 6.5 | not run | 58.52, 0.212 | not run | 58.66, 0.163 |
+| 7.0 | not run | 58.28, 0.331 | not run | 58.44, 0.228 |
 | 7.5 | off track (115) | 58.12, 0.532, off track (12) | off track | 58.28, 0.313 |
+| 8.5 | not run | not run | not run | 58.14, 0.546 |
+
+6.5, 7.0 and 8.5 were added after the verdicts below, to place each
+controller's limit; they do not change any verdict.
 
 Stock 5 m/s cap (peak error only; lap times moved by 0.04 s at most):
 PP 0.077, 0.075, 0.194, 0.351 old against 0.077, 0.073, 0.068, 0.266 new at
@@ -220,8 +229,9 @@ PP 0.077, 0.075, 0.194, 0.351 old against 0.077, 0.073, 0.068, 0.266 new at
 
 The first pure-pursuit runs of the fix silently used the old rule (a code edit
 that did not apply). They were deleted, the edit fixed, and every run now logs
-how far its speed command leads the plan: 99th percentile 0.26 to 0.27 m/s for
-pure pursuit under the new rule at 8 m/s, against 1.13 under the old.
+how far its speed command leads the plan. Pure-pursuit runs under the new rule
+log it (99th percentile 0.26 to 0.27 m/s at 8 m/s, against 1.13 under the old);
+the MPC runs were made before the check existed and do not.
 
 | # | Verdict | Evidence |
 |---|---|---|
@@ -236,18 +246,22 @@ pure pursuit under the new rule at 8 m/s, against 1.13 under the old.
 - The corner at s = 141 was mainly a speed-command problem. With the new rule
   the largest errors at 7.5 are spread over three corners (s = 221, 141, 275 for
   the MPC) instead of concentrated at one.
-- E2 was measured under the old rule and no longer describes the controllers.
-  Under the new rule pure pursuit laps 0.1 to 0.2% faster than the MPC at every
-  limit both finish (it carries 0.1 to 0.2 m/s more through corners), the MPC
-  tracks two to three times tighter up to 5.5 and the same at 6.0, and the MPC
-  is clean one grid step higher (7.5 against 6.0). Best clean laps: 58.28 against
-  58.88 s (1.0%). The grid between 6.0 and 7.5 was not run, so the real gap in
-  limits is somewhere in that step.
+- E2 was measured under the old rule and no longer holds. Under the new rule:
+  - At every limit both finish, pure pursuit laps 0.1 to 0.3% faster. It drives a
+    0.2 to 0.3 m shorter path and stays 0.02 to 0.04 m/s closer to the planned
+    speed in slow sections; both effects are small.
+  - The MPC tracks the line tighter at every limit up to 7.0 (for example 0.034
+    against 0.116 m at 5.5, 0.228 against 0.331 m at 7.0).
+  - Pure pursuit is clean up to 7.0 and leaves the track at 7.5 (12 frames); the
+    MPC is clean at 8.5, the highest limit run, so its limit is not yet found.
+  - Best clean laps: MPC 58.14 s (at 8.5), pure pursuit 58.28 s (at 7.0), a 0.24%
+    difference. Lap times flatten above 7.0 for both: the car runs out of grip,
+    not the plan, so a higher clean limit buys almost nothing.
 - The post hoc note that both controllers' errors grow with the limit (P6, E3)
   now has a partial cause: part of that growth was the speed command. F5 shows it
   is not all of it.
 
 ### Next
 
-Fill the grid between 6.0 and 7.5 to place each controller's limit, then lidar
-localisation.
+Lidar localisation, scored by how much lap time and margin the stack loses when
+it has to estimate where it is.

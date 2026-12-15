@@ -82,5 +82,6 @@ def test_lead_speed_follows_a_ramp_where_lookahead_overshoots():
 
     gap, ratio = drive(lambda pos, v: speed_command(line, pos, v, tau))
     assert gap < 0.01 and ratio < 1.05  # never ahead of the plan, never pushes harder than it
-    gap, ratio = drive(lambda pos, v: float(line.at(np.array([pos + 1.25 + 0.25 * v]))[1][0]))
+    # the simulator's pure-pursuit rule: speed read at clip(0.6 + 0.25 v, 0.6, 1.25) m ahead
+    gap, ratio = drive(lambda pos, v: float(line.at(np.array([pos + np.clip(0.6 + 0.25 * v, 0.6, 1.25)]))[1][0]))
     assert ratio > 2.0  # the look-ahead rule asks for more than twice the planned acceleration

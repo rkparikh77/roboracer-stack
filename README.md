@@ -21,18 +21,19 @@ rule for both controllers:
 | Car speed cap | Shipped pure pursuit | Pure pursuit, best clean lap | MPC, best clean lap |
 |---|---|---|---|
 | 5 m/s (stock) | 124.40 s | 89.92 s | 90.00 s |
-| 8 m/s | not run | 58.88 s (limit 6.0 m/s^2) | 58.28 s (limit 7.5 m/s^2) |
+| 8 m/s | not run | 58.28 s (limit 7.0 m/s^2) | 58.14 s (limit 8.5 m/s^2, highest run) |
 
-- At the stock cap almost all of the gain is the speed profile; the car is limited
-  by top speed, and the controller makes no difference to lap time.
+- At the stock cap almost all of the gain is the speed profile (26%); the car is
+  limited by top speed, and the controller makes no difference to lap time.
 - At 8 m/s the racing line is worth about 4%.
-- The biggest single fix was not steering: reading the target speed 2.6 m ahead
-  made the car's stiff speed loop ask for full drive force mid-corner, and the
-  tyres slid. Reading it one speed-loop time constant (0.089 s) ahead raised pure
-  pursuit's clean limit from 5.0 to 6.0 m/s^2 and let the MPC finish at 7.5.
-- With that fix, the MPC tracks the line two to three times tighter at moderate
-  limits and stays clean one grid step higher; pure pursuit is 0.1 to 0.2% faster
-  where both finish.
+- Reading the target speed 2.6 m ahead made the car's stiff speed loop ask for
+  full drive force mid-corner, and the tyres slid. Reading it one speed-loop time
+  constant (0.089 s) ahead raised pure pursuit's clean limit from 5.0 to 7.0 m/s^2
+  and the MPC's from 6.0 to at least 8.5.
+- With that fix the two controllers lap within 0.3% of each other. The MPC tracks
+  the line tighter and stays on track at higher limits; pure pursuit is slightly
+  faster where both finish. Above about 7 m/s^2 the car is out of grip, so neither
+  gains much more.
 
 `PREDICTIONS.md` has every prediction made before the runs, including the ones
 that were refuted (a hill-crest explanation among them), and the limits of these
