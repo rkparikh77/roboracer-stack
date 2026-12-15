@@ -155,3 +155,47 @@ Particles carry their own wheel-speed scale and gyro bias, the speed noise grows
 with wheel slip, and fresh particles are drawn around the estimate when the scan
 fits poorly. Also a cheaper beam model, and closed loop with the update delay
 modelled.
+
+# Filter v2: predictions before building (2026-12-15)
+
+## Checked and not used: calibrated slip
+
+Wheel speed over-reads true speed when the tyres drive hard (correlation of slip
+with wheel acceleration 0.40 to 0.82 across recordings). An acceleration-only
+slip model fitted on the Bristol recording (5 m/s cap) cut the launch error at
+the stock cap (Red Bull Ring first 4 s: 0.36 to 0.02 m) but did not transfer to
+the 8 m/s cap: it over-corrects in braking (residual 0.08 to 0.13 m/s sd, and the
+whole-run distance error flips from +6.5 to -1.1 m, or -5.7 m with more
+smoothing). A model with a speed term was worse (-41 m). So the filter learns the
+errors instead of assuming a calibration.
+
+## v2, fixed now
+
+- **Motion model:** each particle carries its own wheel-speed scale error and
+  gyro bias. Scale: initial sd 0.03, random walk 0.001 per step. Bias: initial sd
+  0.005 rad/s, random walk 2e-5 rad/s per step. Speed noise per step: 0.05 m/s +
+  3% of speed + 0.05 s x |wheel acceleration| (slip grows with drive force).
+  Other noise as v1. Rationale: the v1 cloud stayed centimetres wide while
+  correlated errors moved the truth a metre away.
+- **Beam model (for speed):** returning beams use a likelihood field: distance
+  from the beam's end point to the nearest obstacle on the same map, Gaussian
+  with sd 0.10 m. Beams with no return are checked for free space by 12 steps of
+  sphere tracing on the same distance table; a hit inside the range scores as a
+  mismatch. Same mixture weight (0.05) and temper (0.3) as v1. 500 particles, 90
+  beams.
+- **Closed loop:** the controller uses the estimate from the previous control
+  period (one period of latency). That is only realistic if updates take under
+  20 ms; the measured times are reported.
+- Same recordings, noise, seeds and scoring as v1.
+
+## Predictions
+
+| # | Prediction | Refuted if |
+|---|---|---|
+| M1 | Red Bull Ring 8 m/s, default noise: lateral p99 under 0.30 m on each of seeds 0, 1, 2 (v1: 1.64 to 2.11). | 0.30 m or more on any seed |
+| M2 | Spa lateral p99 under 0.15 m (v1 0.39); Bristol stays under 0.10 m. | either bound missed |
+| M3 | Red Bull Ring 8 m/s with gyro bias 0.01 rad/s: position error after one lap under 0.5 m (v1 lost track, 24 m). | 0.5 m or more |
+| M4 | Update time median under 10 ms and p99 under 20 ms on every recording. | either bound exceeded anywhere |
+| M5 | Ablation: v2's beam model with v1's motion model still loses track on Red Bull Ring 8 m/s (lateral p99 above 1 m). This isolates the motion model as the fix. | 1 m or less |
+| M6 | Closed loop, Red Bull Ring 8 m/s cap, 6.0 m/s^2: clean lap, within 1% of the true-pose 59.00 s, peak true line error under 0.30 m. | off track or collision, 1% or slower, or 0.30 m or more |
+| M7 | On the grid 6.0, 7.0, 8.5 the highest clean limit on the estimate is 7.0 (true pose: at least 8.5). | any other limit |
