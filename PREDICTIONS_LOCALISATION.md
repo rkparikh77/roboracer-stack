@@ -390,8 +390,9 @@ filter snaps back by keeping particles with a high scale (0.065) and a lower
 bias (2.0 to 1.1e-3 by 4 s). The bias then drifts to about 0 by 55 s. At the
 start of lap 2 (blind straight) the heading is 16 mrad off, and at 60 to 65 s
 the filter settles on a position 2 to 3.9 m behind the truth with a spread of
-only 0.02 to 0.13 m, the scale jumping to 0.06 to 0.075 to match. It recovers
-at 80 s after a 3.5 m lateral excursion.
+only 0.02 to 0.13 m, the scale jumping to 0.06 to 0.075 to match. It does not
+fully recover: after 85 s the error is still over 1 m on 39% of steps
+(corrected; this first said it recovers at 80 s).
 
 Late braking does not explain the faster laps on the estimate: the signed
 along-track error while braking on the flying lap is +0.01 to +0.02 m on all six
@@ -422,3 +423,53 @@ Not chosen yet. Candidates: stop reacquisition from rewriting the slow states
 (e.g. resample position only, or inflate the cloud before walls return), or keep
 the bias fixed at the calibrated value. Any of these needs more than three
 seeds per cell to be judged.
+
+# Filter v4: predictions before building (2026-12-15)
+
+## Diagnosis (measured)
+
+Data used: `rbr_v8` seeds 1, 2 and 10 to 33; `rbr` seed 0; closed loop v3 at
+8.5, seeds 0 and 1. Everything named below as fresh is held out.
+
+1. **The lock is deprivation, not ambiguity.** In the seed-2 lock (`diagnose_lock.py`)
+   the scan scores the true pose higher than every particle from 61.5 s on, by
+   up to 100 (tempered log-likelihood); no particle is near the truth.
+2. **A detector after the fact comes too late.** The gap between a slow and a
+   fast average of the scan agreement stays under 6 when tracking is healthy
+   (`rbr_v8` seeds 1, 2, `rbr` seed 0) but first passes 6 to 10 at 64.7 s, when
+   the error is already 2.1 m, and is above it on only 21 to 25% of the steps
+   with error over 1 m. Augmented-MCL-style injection was therefore not used.
+3. **Before the lock the bias had been dragged off its calibration** (0.0020 to
+   about 0 by 55 s, heading 16 mrad off at the start of the blind straight).
+   On 24 fresh seeds (10 to 33), failure (lateral error over 1 m after the first
+   second, defined before the sweep): v3 2 of 24, `v3_noslip` 2 of 24, v3 with
+   the bias held at the calibration 0 of 24 (worst 0.58 m). 0 of 24 against 2 of
+   24 is not significant on its own (Fisher p about 0.5); it is the direction
+   the mechanism predicts.
+4. **The 8.5 closed-loop failures are a different mechanism.** In both v3
+   failures the car slides sideways for about 0.5 s (lateral speed 0.9 to 2.0
+   m/s, sideslip up to 290 mrad) and the heading error jumps from about -5 to
+   -26 mrad right after. The motion model allows 0.05 m/s of sideways motion.
+   At 6.0 and 7.0 lateral speed stays under 0.13 m/s (p99). v4 does not address
+   this.
+
+## v4, fixed now
+
+v3 with the gyro bias held at the standstill calibration: `bias_init` 0 and
+`bias_walk` 0 (named `v4` in `FILTERS`; the same config as `v3_pinbias` in the
+sweep above). Limit stated now: the simulator's gyro bias is constant; a real
+gyro drifts with temperature, which a fixed bias would not follow.
+
+## Predictions
+
+Fresh data: `rbr_v8` seeds 40 to 99; closed-loop seeds 3 to 8; Bristol seeds
+0 to 2, Spa and `rbr` seed 0 for v4.
+
+| # | Prediction | Refuted if |
+|---|---|---|
+| Q1 | `rbr_v8` seeds 40 to 99: v4 fails (lateral over 1 m after 1 s) on at most 1 of 60; v3 on the same seeds fails on at least 3. | v4 2 or more, or v3 2 or fewer |
+| Q2 | Median lateral p99 over seeds 40 to 99: v4 no higher than v3. | higher |
+| Q3 | Bristol seeds 0 to 2, Spa, `rbr` seed 0: v4 lateral p99 within 0.05 m of v3 or lower. | any more than 0.05 above |
+| Q4 | Closed loop at 6.0 and 7.0, seeds 3 to 8: v4 clean (full 140 s, no off-track frame) on all 12. v3 on the same 12 is run and reported, no prediction. | any v4 run not clean |
+| Q5 | Closed loop at 8.5, seeds 3 to 8: v4 leaves the track on at least 3 of 6 (sideslip not addressed). | 2 or fewer |
+| Q6 | Update median under 10 ms. | over |

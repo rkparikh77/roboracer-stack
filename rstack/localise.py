@@ -287,5 +287,6 @@ FILTERS = {
     "v3": (V3, True),
     "v3_nocal": (replace(V3, bias_init=0.005), False),
     "v3_noslip": (replace(V3, drive_slip_sigma=0.0, drive_slip_sigma_accel=0.0), True),
+    "v4": (replace(V3, bias_init=0.0, bias_walk=0.0), True),  # v3 with the bias held at the standstill calibration
 }
 HOLD_STEPS = 50  # v3: stand still for 1 s at the start to measure the gyro bias
