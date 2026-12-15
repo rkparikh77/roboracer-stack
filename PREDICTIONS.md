@@ -44,3 +44,22 @@ distance from the intended line, off-track frames, crashes.
   bicycle model identified from the logged circles, not more tuning.
 - If MPC is no better than pure pursuit on tracking error anywhere, that is the
   result and it gets reported as such.
+
+## Extension: raised speed cap (added 2026-12-15, before any run above 5 m/s)
+
+Added after the offline line computation showed that at the stock 5 m/s cap the
+profile-predicted gain from the better line is only about 1.5% (Red Bull Ring
+90.0 s to 88.5 s at 6 m/s^2), because the car is limited by top speed, not grip.
+P2 is therefore expected to be refuted at the stock cap; it stays as written.
+At the time of writing, the Bristol four-way comparison had run and the Red Bull
+Ring and Spa comparisons had not finished. Nothing had been run above 5 m/s.
+
+The simulator's own teleop mode raises the cap to 10 m/s, so a higher cap is a
+supported condition. The extension uses `maximum_target_speed = 8` on Red Bull
+Ring, with acceleration limits re-measured at that cap first.
+
+| # | Prediction | Refuted if |
+|---|---|---|
+| E1 | At the 8 m/s cap the minimum-curvature line is 3% to 10% faster than the centre line under the same controller and limits. | gain outside 3% to 10% for either controller |
+| E2 | The highest lateral-acceleration limit with a clean lap (no off-track frames, no crash) is higher for MPC than for pure pursuit, and MPC's best clean lap is 1% to 5% faster. | limits equal or reversed, or gain outside 1% to 5% |
+| E3 | The kinematic MPC's peak line error at its highest clean limit is more than twice its error at half that limit. | ratio <= 2 |
