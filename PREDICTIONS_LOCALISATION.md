@@ -333,3 +333,63 @@ v3 runs. "Lateral p99" as before.
 | N6 | Closed loop on 6.0, 7.0, 8.5, seeds 0 to 2: highest limit clean on all three seeds is 7.0 (true pose: clean at 8.5). | any other |
 | N7 | Ablations, closed loop at 6.0, seeds 0 to 2: `v3_nocal` fails N5 on at least one seed; `v3_noslip` passes N1 but fails N2 offline on at least one of the six laps. | either does not happen |
 | N8 | Update median under 10 ms, p99 under 20 ms, offline and closed loop. | any over |
+
+## v3 outcome (2026-12-15)
+
+Settings as registered. Offline, lateral p99 / along p99 (m):
+
+| Recording | v3 | v3_noslip | v2 |
+|---|---|---|---|
+| `rbr_v8` seeds 0 / 1 / 2 | 0.26 / 0.23 / **3.49**; along 0.90 / 0.89 / 3.81 | 0.22 / 0.33 / 0.27 | 0.30 / 0.19 / 0.46 |
+| `rbr` (5 m/s) | 0.45 | | 2.25 |
+| Bristol seeds 0 / 1 / 2 | 0.245 / 0.229 / 0.122 | | 0.239 / 0.125 / 0.125 |
+| Spa | 0.51 | | 0.435 |
+
+Closed loop, Red Bull Ring, 8 m/s cap (true pose, from PREDICTIONS.md: 6.0 gives
+59.00 s / 0.123 m; 7.0 gives 58.44 s / 0.228 m):
+
+| Limit | Seed 0 | Seed 1 | Seed 2 |
+|---|---|---|---|
+| 6.0 | clean, flying lap 58.94 s, peak line error 0.326 m | clean, 58.88, 0.215 | clean, 58.90, 0.222 |
+| 7.0 | clean, 58.34, 0.578 | clean, 58.36, 0.314 | clean, 58.36, 0.445 |
+| 8.5 | off track 41 s in | off track 105 s in (one lap 59.56) | no termination, 26 off-track frames |
+| 6.0, `v3_nocal` | clean, 58.92, 0.433 | off track 33 s in | clean, 58.88, 0.723 |
+
+"Clean": the full 140 s with no off-track frame. Laps include the 1 s hold only
+on lap 1.
+
+| # | Verdict |
+|---|---|
+| N1 | Refuted. The calibration lands at 0.0028 to 0.0040 (closed loop) and 0.0020 to 0.0040 (offline draws), as expected; but the filter then moves the bias state away: 0.0009 to 0.0054 at 10 s or at the end. |
+| N2 | Refuted. Along-track error at s = 176: 0.54, 0.54 / 0.24, 0.73 / 0.56, 1.88 m, no better than v2. `v3_noslip`: 0.17, 0.42 / 0.43, 0.81 / 0.45, 0.39. The slip state did not change this. |
+| N3 | Refuted. Seed 2 has a 3.8 m excursion on lap 2; its bias state had moved from the calibrated 0.0020 to 0.0009 by 10 s and the heading error reached 30 to 56 mrad. Seeds 0 and 1 are 0.26 and 0.23 lateral, along 0.9. |
+| N4 | Refuted. Red Bull Ring 5 m/s improves from 2.25 to 0.45 (passes), but Bristol seed 1 (0.229 against 0.125) and Spa (0.51 against 0.435) are more than 0.03 m worse. |
+| N5 | Refuted by one part. All three seeds run the full 140 s with no off-track frame, flying laps 58.88 to 58.94 s (true pose 59.00); peak line error on seed 0 is 0.326 m, over 0.30. |
+| N6 | Supported. 7.0 is clean on all three seeds; 8.5 is not (two leave the track). |
+| N7 | Refuted as worded. `v3_nocal` fails at 6.0 on seed 1 (the calibration part holds). `v3_noslip` fails N1 itself, so its condition is not met; its N2 numbers match v3's. |
+| N8 | Supported. Offline median 5.2 to 5.8 ms, p99 at most 6.7; closed loop the same with three runs sharing the CPU. |
+
+### Reading (post hoc)
+
+- **Driving on the estimate now works up to 7.0 m/s^2** on all three seeds, the
+  first time any filter here completed a lap without leaving the track. That is
+  one limit below the true pose (8.5). The flying laps on the estimate are 0.06
+  to 0.12 s faster than on the true pose; I have not explained why.
+- **The calibration is what helped.** Without it (`v3_nocal`) one seed of three
+  leaves the track at 6.0, and Red Bull Ring 5 m/s goes from 2.25 to 0.45 m.
+- **The slip state did nothing measurable.** The diagnosed scale-absorbs-slip
+  drift (0.5 m behind at s = 176) is still there with and without it. The
+  mechanism arithmetic held, but this state does not fix it. It stays in v3 only
+  because it was registered; the next version should drop it unless a test on
+  the recordings shows an effect.
+- **The bias is still not held.** It starts right and is pulled away by the
+  filter (worst: 0.0020 to 0.0009 in 10 s, seed 2 offline, which then fails).
+  The likely reason is the same selection effect as at the start, now with a
+  narrower prior; not yet checked.
+- Peak line error on the estimate (0.22 to 0.58 m) is about twice the true
+  pose's, and the estimate's position error p99 is 0.6 to 1.0 m.
+
+### Next (to be registered before running)
+
+Hold the bias at the calibrated value (no per-particle bias) and compare with v3
+on all three seeds; drop the slip state if it still shows no effect.

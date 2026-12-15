@@ -55,6 +55,9 @@ driven on the true pose; sideways error, 99th percentile:
 | Red Bull Ring, 5 m/s | 13.9 m | 1.03 m | 2.25 m |
 | Spa | 41 m | 0.39 m | 0.44 m |
 
+Filter v3 (see the next paragraphs) on the same recordings: Bristol 0.12 to 0.25, Red Bull Ring
+8 m/s 0.23 / 0.26 / 3.49 (one seed fails), 5 m/s 0.45, Spa 0.51.
+
 v1 lost the truth on Red Bull Ring at 8 m/s: the particle cloud stayed a few centimetres
 wide while slip and gyro bias moved the car metres away. v2 (likelihood-field
 beams, slip-aware speed noise, per-particle wheel-speed scale and gyro bias)
@@ -63,10 +66,15 @@ bias, at about 6 ms per update. It is not better everywhere: it is less precise
 where walls are close, and worse than v1 on Red Bull Ring at 5 m/s. Which of its
 changes matters most is not settled.
 
-**Driving on the estimate still fails.** On Red Bull Ring the car leaves the
-track at every limit tried: 28 to 30 s in at the two lower limits; at the
-highest it completes one lap (58.6 s) and crashes 64 s in. One seed per limit. The error grows along the track on a stretch with few
-returns, and the car turns in at the wrong place. Predictions, verdicts and the
+**Driving on the estimate (filter v3).** The car stands still for 1 s to
+measure the gyro bias first. Without that, the filter could pick up a wrong bias
+during wheelspin at the start, and the heading then drifted on blind straights
+(one seed in three still leaves the track at 6.0 with v3 minus the calibration). With it, the car laps Red
+Bull Ring on the estimate with no off-track frame at 6.0 and 7.0 m/s^2 on all
+three seeds (flying laps 58.34 to 58.94 s; true pose 59.00 and 58.44 s), but
+not at 8.5, where it runs on the true pose. Peak line error is about twice the
+true pose's. The filter still lets the bias drift after calibration, which
+fails one offline seed. Predictions, verdicts and the
 full tables are in [PREDICTIONS_LOCALISATION.md](PREDICTIONS_LOCALISATION.md).
 
 ## Run
