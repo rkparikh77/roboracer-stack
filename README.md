@@ -20,18 +20,18 @@ Flying laps on Red Bull Ring (1:10), same speed profile for every controller:
 | Car speed cap | Shipped pure pursuit | Pure pursuit, racing line | MPC, racing line |
 |---|---|---|---|
 | 5 m/s (stock) | 124.40 s | 90.04 s | 90.10 s |
-| 8 m/s, best clean lap | not run | 60.76 s | 59.02 s |
+| 8 m/s, best clean lap | not run | 60.06 s | 59.18 s |
 
 At the stock cap almost all of the gain is the speed profile, the car is limited by
 top speed, and the controller makes no difference to lap time. At 8 m/s the racing
-line is worth about 4%, and the MPC stays on track at a cornering limit where pure
-pursuit does not. Both are limited by one corner at a hill crest. See
+line is worth about 4%, and the MPC stays on track at a higher cornering limit (6.0
+against 5.0 m/s^2), which is worth 1.5% in lap time. Both are limited by one corner at a hill crest. See
 `PREDICTIONS.md` for the refuted predictions and the limits of these runs.
 
 ## Run
 
-Needs a RoboRacer Sim checkout (branch `v0.1`) installed with `uv sync`; edit the
-path in `env.sh`.
+Needs a RoboRacer Sim checkout (branch `v0.1`) installed with `uv sync`, next to
+this folder or pointed to by `RR`.
 
 ```bash
 source env.sh

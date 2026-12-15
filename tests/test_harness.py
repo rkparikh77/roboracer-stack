@@ -1,5 +1,5 @@
 import numpy as np
-from rstack.harness import lap_times_from_gate, lap_times_from_progress
+from rstack.harness import lap_times_from_gate, lap_times_from_progress, last_lap
 
 
 def test_lap_times_constant_speed():
@@ -33,3 +33,15 @@ def test_gate_lap_times_on_a_circle():
     # the far side of the circle crosses the same plane but is out of reach, and
     # driving the other way never counts
     assert lap_times_from_gate(t, xy[::-1], np.array([radius, 0.0]), np.array([0.0, 1.0])) == []
+
+
+def test_last_lap_covers_one_full_lap_whichever_side_the_car_starts():
+    t = np.arange(0, 40.0, 0.02)
+    centre, normal = np.array([10.0, 0.0]), np.array([0.0, 1.0])
+    for start in (-0.3, 0.3):  # just before and just after the gate
+        angle = 0.4 * t + start
+        xy = 10.0 * np.c_[np.cos(angle), np.sin(angle)]
+        mask = last_lap(xy, centre, normal)
+        assert abs(mask.sum() * 0.02 - 2 * np.pi / 0.4) < 0.03  # one whole lap
+        assert mask[angle > 2 * np.pi * np.floor(angle[-1] / (2 * np.pi))].sum() <= 1  # ends at the last crossing
+    assert not last_lap(xy[:200], centre, normal).any()

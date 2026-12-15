@@ -88,17 +88,31 @@ Peak distance from the line, m (PP / MPC): Bristol 0.054 / 0.019 centre, 0.041 /
 
 ### 8 m/s cap, Red Bull Ring
 
-| Limit (m/s^2) | PP, centre | MPC, centre | PP, racing line | MPC, racing line |
-|---|---|---|---|---|
-| 3.0 | | | 64.32 | 64.24 |
-| 4.5 | 63.42 | 63.52 | 60.76 | 60.76 |
-| 6.0 | 61.44 | 61.60 | leaves track | 59.02 |
-| 7.5 | | | leaves track | leaves track |
+Flying lap (s) and peak distance from the line (m). Both controllers read their
+target speed at the look-ahead point, so they share one look-ahead cap (2.6 m).
 
-Pure pursuit first failed at every limit at this cap: its look-ahead is capped at
-1.25 m (set for 5 m/s), so it weaved and spun on the opening straight. The table
-uses a cap of 2.6 m instead, chosen once from its own look-ahead rule at 7.7 m/s
-and not tuned further.
+| Limit (m/s^2) | PP, racing line | MPC, racing line |
+|---|---|---|
+| 4.5 | 60.76, 0.193 | 60.88, 0.045 |
+| 5.0 | 60.06, 0.367 | 60.16, 0.112 |
+| 5.5 | leaves track | 59.60, 0.179 |
+| 6.0 | leaves track | 59.18, 0.247 |
+
+Other runs at this cap: centre line at 4.5, PP 63.42 (2.6 m cap) and MPC 63.52
+(1.25 m cap); centre line at 6.0, PP 61.44 and MPC 61.60; MPC racing line with
+the 1.25 m cap, 64.24 at 3.0 (peak 0.034), 60.76 at 4.5, 59.02 at 6.0 (peak
+0.161). At 7.5 both leave the track.
+
+Two corrections were made along the way, both found in review:
+
+- With the simulator's own 1.25 m look-ahead cap (set for 5 m/s) pure pursuit
+  weaves on the opening straight at 7 m/s. On the racing line it left the track
+  at every limit; on the centre line it finished a lap in 61.24 s with 311
+  off-track frames. The cap was raised to 2.6 m, from its own look-ahead rule at
+  7.7 m/s, and not tuned further.
+- The first version raised that cap for pure pursuit only, which also changed its
+  speed plan, and reported limits of 4.5 against 6.0 and a 2.9% margin. The table
+  above replaces it: same rule for both, finer grid, smaller margin.
 
 ### Verdicts
 
@@ -112,21 +126,21 @@ and not tuned further.
 | P6 | Supported | peak error 0.357 m at 7.5 against 0.034 at 3.0 and 0.024 at 4.5 |
 | P7 | Supported | median solve at most 0.73 ms, 99th percentile at most 1.23 ms, against a 20 ms period (stock-cap runs) |
 | E1 | Supported | racing line 4.2% (PP) and 4.3% (MPC) faster at 4.5; 4.2% (MPC) at 6.0 |
-| E2 | Supported | highest clean limit 6.0 for MPC, 4.5 for PP; best clean lap 59.02 against 60.76 s (2.9%) |
-| E3 | Supported | peak error 0.195 m at 6.0 against 0.034 m at 3.0 |
+| E2 | Supported | highest clean limit 6.0 for MPC, 5.0 for PP; best clean lap 59.18 against 60.06 s (1.5%). At the corner where PP leaves the track both cars are at the same apex speed (3.48 and 3.47 m/s at 5.5), slightly under the profile |
+| E3 | Supported | peak error 0.161 m at 6.0 against 0.034 m at 3.0 (1.25 m look-ahead cap for both) |
 
 ### Reading (post hoc, not pre-registered)
 
 - P6 and E3 hold, but not for the reason they were written. Pure pursuit's error
   grows the same way, so the kinematic model is not shown to be the cause.
 - The error is one corner. On the Red Bull Ring racing line the largest errors at
-  6.0 and 7.5, and every track departure at the 8 m/s cap, are at 141 to 142 m: a
+  6.0 and 7.5, and the track departures checked at the 8 m/s cap, are at 141 to 142 m: a
   right-hander (radius about 2.3 m) at the top of a climb, where the grade falls
-  from +14% to about zero within 10 m. A flat corner asking for the same 5.9 m/s^2
-  (at 219 m) is tracked to 3 or 4 cm by both controllers. The likely cause is that
+  from +14% to about zero within 10 m. A corner on a steady 6% descent asking for
+  the same 5.9 m/s^2 (at 219 m) is tracked to 3 or 4 cm by both controllers. The likely cause is that
   the car goes light over the crest and the flat-ground speed profile does not know
   it. That is a hypothesis; it has not been tested.
-- Inside the available grip (limits up to 4.5) the MPC tracks two to three times
+- Inside the available grip (limits up to 4.5) the MPC tracks two to four times
   tighter. Once the plan asks for more grip than there is, no steering law helps.
 - The MPC steers more: 0.32 to 0.49 rad/s RMS steering rate against 0.05 to 0.11
   for pure pursuit at the stock cap. Its weights were set once and never tuned.
@@ -134,9 +148,14 @@ and not tuned further.
 ### Limits
 
 One simulator, one car, exact pose from physics (no localisation), one run per
-setting, a coarse grid of limits (steps of 1.5 m/s^2), and the 8 m/s cap on one
-circuit only. E2's margin depends on a pure pursuit whose look-ahead was adjusted
-once; a better-tuned one could close it.
+setting, limits stepped by 0.5 to 1.5 m/s^2, and the 8 m/s cap on one circuit
+only. E2's margin is small and depends on a pure pursuit whose look-ahead was
+adjusted once; a better-tuned one could close it.
+
+The extension section says the limits were re-measured at the 8 m/s cap first.
+Acceleration was; the braking test then was invalid (the car spun). Measured
+afterwards with steering held (`sysid.py`): 7.9 m/s^2 from 7 to 1 m/s, so the
+6.0 used in the profile does have headroom.
 
 ### Next
 

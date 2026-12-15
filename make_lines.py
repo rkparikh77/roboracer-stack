@@ -17,7 +17,7 @@ TAG = os.environ.get("RS_TAG", "")
 TRACKS = os.environ.get("RS_TRACKS", "bristol_motor_speedway,red_bull_ring,spa_francorchamps").split(",")
 MARGIN = 0.25                        # m kept from the corridor edge: half car width 0.113 + 0.14
 STRIDE = 2                           # use every 2nd reference point (0.30 m spacing)
-AY = (3.0, 4.5, 6.0, 7.5)
+AY = tuple(float(a) for a in os.environ.get("RS_AY", "3.0,4.5,6.0,7.5").split(","))
 out = Path("results/lines"); out.mkdir(parents=True, exist_ok=True)
 summary = {}
 for track in TRACKS:
