@@ -1,0 +1,41 @@
+{
+ "bristol_motor_speedway": {
+  "length_m": 84.5,
+  "returning_beams_median_pct": 21.1,
+  "along_blind_pct": 14.1,
+  "lateral_blind_pct": 10.0,
+  "heading_blind_pct": 15.3,
+  "along_longest_blind_m": 4.0,
+  "lateral_longest_blind_m": 3.5,
+  "heading_longest_blind_m": 4.5,
+  "along_informative_beams_median": 191,
+  "lateral_informative_beams_median": 186,
+  "heading_informative_beams_median": 166
+ },
+ "red_bull_ring": {
+  "length_m": 428.2,
+  "returning_beams_median_pct": 5.6,
+  "along_blind_pct": 15.1,
+  "lateral_blind_pct": 15.1,
+  "heading_blind_pct": 14.9,
+  "along_longest_blind_m": 30.5,
+  "lateral_longest_blind_m": 30.5,
+  "heading_longest_blind_m": 30.5,
+  "along_informative_beams_median": 49,
+  "lateral_informative_beams_median": 56,
+  "heading_informative_beams_median": 59
+ },
+ "spa_francorchamps": {
+  "length_m": 695.1,
+  "returning_beams_median_pct": 27.7,
+  "along_blind_pct": 2.7,
+  "lateral_blind_pct": 2.7,
+  "heading_blind_pct": 2.7,
+  "along_longest_blind_m": 11.0,
+  "lateral_longest_blind_m": 11.0,
+  "heading_longest_blind_m": 10.5,
+  "along_informative_beams_median": 249,
+  "lateral_informative_beams_median": 296,
+  "heading_informative_beams_median": 221
+ }
+}
