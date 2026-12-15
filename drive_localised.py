@@ -2,7 +2,7 @@
 
 The controller gets the filter's (x, y, yaw) and the noisy wheel speed; the true
 pose is used only to score. Simulation only.
-usage: drive_localised.py TRACK CAP AY LINE_TAG DURATION [v1|v2]
+usage: drive_localised.py TRACK CAP AY LINE_TAG DURATION [v1|v2] [seed=0]
 """
 import json
 import sys
@@ -17,13 +17,14 @@ from rstack.mpc import SPEED_LOOP_TAU, Line, MPCConfig, MPCPolicy
 
 track, cap, ay, line_tag, duration = sys.argv[1], float(sys.argv[2]), sys.argv[3], sys.argv[4], float(sys.argv[5])
 kind = sys.argv[6] if len(sys.argv) > 6 else "v1"
+seed = int(dict(a.split("=") for a in sys.argv[7:]).get("seed", 0))
 noise = OdometryNoise()
-rng = np.random.default_rng(0)
+rng = np.random.default_rng(seed)
 env = make_env(track, duration, max_speed=cap, lidar=True)
 sensors = Sensors(env)
 arrays = env.track_spec.to_numpy()
 tables = build_lidar_tables(np.asarray(arrays.heightfield_m, np.float32), np.asarray(arrays.origin_xy), np.asarray(arrays.cell_size_xy), env.config.lidar)
-pf = (ParticleFilterV2 if kind == "v2" else ParticleFilter)(tables, env.config.lidar, seed=0)
+pf = (ParticleFilterV2 if kind == "v2" else ParticleFilter)(tables, env.config.lidar, seed=seed)
 csv = f"results/lines/{track}_mincurv_ay{ay}{line_tag}.csv"
 mpc = MPCPolicy(Line.from_csv(csv), MPCConfig(speed_lead_s=SPEED_LOOP_TAU))
 probe = Line.from_csv(csv)
@@ -32,7 +33,7 @@ _, state = reset(jax.random.PRNGKey(0))
 xy0, yaw0, *_ = body_state(state)
 pf.reset(xy0[0], xy0[1], yaw0)  # known start pose
 estimate, speed = (xy0[0], xy0[1], yaw0), 0.0
-truth, est, lap_times, offroad, update_ms = [], [], [], [], []
+truth, est, lap_times, offroad, update_ms, states = [], [], [], [], [], []
 for i in range(int(env.config.max_steps)):
     action = np.array(mpc.control(np.array(estimate[:2]), estimate[2], speed), np.float32)
     _, state, _, done, info = step(jax.random.fold_in(jax.random.PRNGKey(0), i + 1), state, action)
@@ -42,8 +43,12 @@ for i in range(int(env.config.max_steps)):
     t0 = time.perf_counter()
     estimate = pf.step(scan, speed, gyro)
     update_ms.append((time.perf_counter() - t0) * 1e3)
-    xy, yaw, *_ = body_state(state)
+    xy, yaw, vx, *_ = body_state(state)
     truth.append((xy[0], xy[1], yaw)); est.append(estimate); offroad.append(bool(info.offroad))
+    if kind == "v2":  # filter's own state for diagnosis: mean scale, mean bias, position spread, returning beams it uses, true speed
+        w = pf.weights
+        states.append((w @ pf.particles[:, 3], w @ pf.particles[:, 4], float(np.sqrt(w @ np.sum((pf.particles[:, :2] - w @ pf.particles[:, :2]) ** 2, axis=1))),
+                       int(np.sum(np.asarray(scan)[pf.beam_index] < env.config.lidar.max_range - 0.5)), float(vx), speed))
     if bool(info.lap_completed):
         lap_times.append(float(info.last_lap_time))
     if bool(done):
@@ -52,7 +57,7 @@ truth, est = np.array(truth), np.array(est)
 line_error = np.array([probe.project(p)[1] for p in truth[:, :2]])
 flying = last_lap(truth[:, :2], *gate(env))
 position_error = np.hypot(*(est[:, :2] - truth[:, :2]).T)
-row = dict(track=track, cap=cap, ay=float(ay), controller="mpc", pose="particle_filter", filter=kind, termination=str(info.termination_code),
+row = dict(track=track, cap=cap, ay=float(ay), seed=seed, controller="mpc", pose="particle_filter", filter=kind, termination=str(info.termination_code),
            sim_lap_times=[round(x, 2) for x in lap_times], flying_lap=round(lap_times[-1], 2) if len(lap_times) > 1 else None,
            gate_lap_times=[round(x, 2) for x in lap_times_from_gate(np.arange(1, len(truth) + 1) * DT, truth[:, :2], *gate(env))],
            peak_line_error=round(float(np.abs(line_error[flying]).max()), 3) if flying.any() else None,
@@ -62,4 +67,4 @@ row = dict(track=track, cap=cap, ay=float(ay), controller="mpc", pose="particle_
 print(json.dumps(row), flush=True)
 with open("results/closed_loop_localised.jsonl", "a") as f:
     f.write(json.dumps(row) + "\n")
-np.savez_compressed(f"results/traces/{track}_mpc_pf{kind}_ay{ay}{line_tag}.npz", truth=truth, est=est, line_error=line_error, offroad=np.array(offroad))
+np.savez_compressed(f"results/traces/{track}_mpc_pf{kind}_ay{ay}{line_tag}_seed{seed}.npz", truth=truth, est=est, line_error=line_error, offroad=np.array(offroad), states=np.array(states))

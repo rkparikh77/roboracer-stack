@@ -267,3 +267,69 @@ Along-track error on low-return stretches is now the limiting error. Options: us
 the lap's known geometry as a prior on along-track position (map matching on
 curvature from the gyro), or slow the speed command when the cloud's along-track
 spread is large. Not started.
+
+# Filter v3: predictions before building (2026-12-15)
+
+## Diagnosis (measured, data named so the rest stays held out)
+
+Used: offline replays of `rbr_v8` (seed 0) and `rbr` (seed 0); closed loop at
+6.0 and 8.5 m/s^2, seed 0, with the filter's own state logged
+(`diagnose_along.py`, `drive_localised.py`).
+
+1. **Wrong gyro bias, set at the standing start.** The closed-loop runs fail
+   from a steadily growing heading error on stretches with no returns: +4 to
+   +33 mrad in 4.5 s at 6.0, +4 to +35 in 5 s at 8.5. The filter's bias state is
+   -4.6e-3 and -2.8e-3 rad/s; the true bias is +3.0e-3. The resulting yaw-rate
+   error (7.6e-3 and 5.8e-3) matches the heading growth (6.5 and 6.2 mrad/s).
+   The bias went wrong between 2 and 4 s, when wheelspin at the start had put
+   the estimate about 1 m ahead with no walls in view; when walls came back the
+   filter kept particles whose wrong bias had curved them back. Its random walk
+   (2e-5 per step) cannot undo that in a race. The same thing explains the
+   5 m/s regression: there the bias stuck at +0.3 to +1.4e-3, the heading drifted
+   35 mrad and lateral error reached 2.4 m. On `rbr_v8` offline seed 0 it
+   happened to come out right (+3.2e-3). Whether it does is luck at the start.
+2. **Speed scale absorbs corner slip, then carries it onto blind straights.**
+   Offline on `rbr_v8`, the wheels slip 3 to 7% in the slow corner before the
+   zero-return stretch at s 146 to 178. The scale state rises to 0.032 there;
+   the straight needs 0.013. (0.032 - 0.013) x 7.6 m/s = 0.144 m/s, against an
+   observed drift of 0.144 m/s (lap 1, -0.30 to -0.66 m over 2.5 s); lap 2:
+   0.099 predicted, 0.116 observed.
+3. The cloud is over-confident: along-track error is a median 2.0 and a p95 7.8
+   times its spread (`rbr_v8`).
+4. The simulated car is still during a 1 s hold after reset (clean gyro mean
+   -1.6e-6 rad/s, moved 0.3 mm), so the bias can be measured there.
+
+## v3, fixed now
+
+v2 plus two changes; everything else as v2.
+
+- **Standstill gyro calibration.** The car holds zero speed for the first
+  1.0 s (50 samples); the particles' bias is initialised at the mean gyro
+  reading over the hold, sd 0.001 rad/s (v2: mean 0, sd 0.005). Expected
+  calibration error: 0.005 / sqrt(50) = 0.0007 rad/s. Closed loop measures the
+  real hold. Offline recordings have no hold, so the 50 samples are drawn from
+  the same noise model (bias + 0.005 x N(0,1), own seed). Lap 1 is 1 s longer;
+  the flying lap is unaffected.
+- **Transient slip state.** Each particle carries a slip ratio that decays with
+  time constant 0.5 s and is driven by noise of sd 0.002 + 0.0008 x |wheel
+  acceleration| per step (stationary sd about 0.007 cruising, 0.03 at
+  10 m/s^2). Speed used: wheel speed x (1 - scale - slip). So slip that lasts
+  for a corner no longer has to be explained by the scale.
+- **Ablations, exact config diffs:** `v3_nocal`: bias prior mean 0, sd 0.005
+  (as v2), no hold used. `v3_noslip`: slip-state noise 0 (state stays at 0).
+
+## Predictions
+
+Held out: seeds 1 and 2 everywhere, Bristol, Spa, closed loop at 7.0, and all
+v3 runs. "Lateral p99" as before.
+
+| # | Prediction | Refuted if |
+|---|---|---|
+| N1 | Bias state (weighted mean) within 0.001 rad/s of the true +0.003 at t = 10 s and at the end, on every v3 run (offline and closed loop). | any run outside |
+| N2 | `rbr_v8`, seeds 0 to 2: along-track error at the end of the zero-return stretch (s = 176) under 0.25 m in magnitude on both laps (v2 seed 0: 0.66, 0.53). | any of the six over |
+| N3 | `rbr_v8`, seeds 0 to 2: lateral p99 under 0.25 m and along p99 under 0.50 m (v2: 0.19 to 0.46, 0.88 to 0.94). | any seed over either |
+| N4 | `rbr` (5 m/s) lateral p99 under 1.0 m (v1 1.03, v2 2.25). Bristol seeds 0 to 2 and Spa: lateral p99 no more than 0.03 m above v2's (v2: 0.239, 0.125, 0.125; 0.435). | any over |
+| N5 | Closed loop at 6.0 m/s^2, seeds 0 to 2: runs the full 140 s with no termination; flying lap within 1% of the true-pose 59.00 s; peak true line error on it under 0.30 m (true pose 0.123). | any seed fails any part |
+| N6 | Closed loop on 6.0, 7.0, 8.5, seeds 0 to 2: highest limit clean on all three seeds is 7.0 (true pose: clean at 8.5). | any other |
+| N7 | Ablations, closed loop at 6.0, seeds 0 to 2: `v3_nocal` fails N5 on at least one seed; `v3_noslip` passes N1 but fails N2 offline on at least one of the six laps. | either does not happen |
+| N8 | Update median under 10 ms, p99 under 20 ms, offline and closed loop. | any over |
