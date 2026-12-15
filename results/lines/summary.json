@@ -1,0 +1,89 @@
+{
+ "bristol_motor_speedway": {
+  "points": 282,
+  "solve_s": 1.4,
+  "alpha_min": -0.665,
+  "alpha_max": 0.207,
+  "at_bound_frac": 0.117,
+  "centre": {
+   "length_m": 84.54,
+   "kappa_abs_max": 0.198,
+   "int_kappa2": 0.765,
+   "predicted_lap_s": {
+    "3.0": 17.9,
+    "4.5": 17.43,
+    "6.0": 17.43,
+    "7.5": 17.43
+   }
+  },
+  "mincurv": {
+   "length_m": 84.51,
+   "kappa_abs_max": 0.137,
+   "int_kappa2": 0.645,
+   "predicted_lap_s": {
+    "3.0": 17.48,
+    "4.5": 17.42,
+    "6.0": 17.42,
+    "7.5": 17.42
+   }
+  }
+ },
+ "red_bull_ring": {
+  "points": 1437,
+  "solve_s": 4.9,
+  "alpha_min": -0.66,
+  "alpha_max": 0.707,
+  "at_bound_frac": 0.028,
+  "centre": {
+   "length_m": 431.06,
+   "kappa_abs_max": 0.898,
+   "int_kappa2": 3.878,
+   "predicted_lap_s": {
+    "3.0": 92.15,
+    "4.5": 90.66,
+    "6.0": 89.99,
+    "7.5": 89.57
+   }
+  },
+  "mincurv": {
+   "length_m": 428.18,
+   "kappa_abs_max": 0.446,
+   "int_kappa2": 2.084,
+   "predicted_lap_s": {
+    "3.0": 89.93,
+    "4.5": 88.9,
+    "6.0": 88.53,
+    "7.5": 88.38
+   }
+  }
+ },
+ "spa_francorchamps": {
+  "points": 2331,
+  "solve_s": 6.4,
+  "alpha_min": -0.74,
+  "alpha_max": 0.995,
+  "at_bound_frac": 0.028,
+  "centre": {
+   "length_m": 699.25,
+   "kappa_abs_max": 0.716,
+   "int_kappa2": 5.992,
+   "predicted_lap_s": {
+    "3.0": 149.83,
+    "4.5": 146.45,
+    "6.0": 145.45,
+    "7.5": 145.01
+   }
+  },
+  "mincurv": {
+   "length_m": 695.07,
+   "kappa_abs_max": 0.434,
+   "int_kappa2": 3.701,
+   "predicted_lap_s": {
+    "3.0": 146.5,
+    "4.5": 144.4,
+    "6.0": 143.77,
+    "7.5": 143.47
+   }
+  }
+ }
+}

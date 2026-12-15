@@ -1,0 +1,116 @@
+[
+ {
+  "config": "stock",
+  "termination": "time_limit",
+  "sim_laps": 2,
+  "sim_lap_times": [
+   124.42,
+   124.4
+  ],
+  "my_lap_times": [
+   124.85,
+   124.55
+  ],
+  "mean_speed": 3.46,
+  "max_abs_lat_err": 0.14,
+  "offroad_frac": 0.0,
+  "max_abs_vy": 0.17,
+  "max_ay": 1.54,
+  "ms_per_step": 0.201
+ },
+ {
+  "config": "ay3.0",
+  "termination": "time_limit",
+  "sim_laps": 2,
+  "sim_lap_times": [
+   90.88,
+   90.68
+  ],
+  "my_lap_times": [
+   91.18,
+   90.8
+  ],
+  "mean_speed": 4.73,
+  "max_abs_lat_err": 0.174,
+  "offroad_frac": 0.0,
+  "max_abs_vy": 0.22,
+  "max_ay": 4.25,
+  "ms_per_step": 0.223
+ },
+ {
+  "config": "ay4.5",
+  "termination": "time_limit",
+  "sim_laps": 2,
+  "sim_lap_times": [
+   89.4,
+   89.22
+  ],
+  "my_lap_times": [
+   89.67,
+   89.29
+  ],
+  "mean_speed": 4.82,
+  "max_abs_lat_err": 0.11,
+  "offroad_frac": 0.0,
+  "max_abs_vy": 0.28,
+  "max_ay": 5.3,
+  "ms_per_step": 0.212
+ },
+ {
+  "config": "ay6.0",
+  "termination": "time_limit",
+  "sim_laps": 2,
+  "sim_lap_times": [
+   89.12,
+   88.94
+  ],
+  "my_lap_times": [
+   89.33,
+   88.95
+  ],
+  "mean_speed": 4.84,
+  "max_abs_lat_err": 0.191,
+  "offroad_frac": 0.0,
+  "max_abs_vy": 0.3,
+  "max_ay": 5.93,
+  "ms_per_step": 0.219
+ },
+ {
+  "config": "ay7.5",
+  "termination": "time_limit",
+  "sim_laps": 2,
+  "sim_lap_times": [
+   89.02,
+   88.84
+  ],
+  "my_lap_times": [
+   89.19,
+   88.81
+  ],
+  "mean_speed": 4.84,
+  "max_abs_lat_err": 0.394,
+  "offroad_frac": 0.0,
+  "max_abs_vy": 0.3,
+  "max_ay": 6.33,
+  "ms_per_step": 0.116
+ },
+ {
+  "config": "ay9.0",
+  "termination": "time_limit",
+  "sim_laps": 2,
+  "sim_lap_times": [
+   88.98,
+   88.78
+  ],
+  "my_lap_times": [
+   89.09,
+   88.72
+  ],
+  "mean_speed": 4.85,
+  "max_abs_lat_err": 0.597,
+  "offroad_frac": 0.0,
+  "max_abs_vy": 0.28,
+  "max_ay": 6.66,
+  "ms_per_step": 0.11
+ }
+]

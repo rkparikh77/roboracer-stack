@@ -1,0 +1,21 @@
+[
+ {
+  "config": "stock",
+  "termination": "time_limit",
+  "sim_laps": 2,
+  "sim_lap_times": [
+   200.86,
+   200.74
+  ],
+  "my_lap_times": [
+   201.34,
+   201.0
+  ],
+  "mean_speed": 3.47,
+  "max_abs_lat_err": 0.121,
+  "offroad_frac": 0.0,
+  "max_abs_vy": 0.17,
+  "max_ay": 1.57,
+  "ms_per_step": 0.209
+ }
+]

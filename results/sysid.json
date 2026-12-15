@@ -1,0 +1,55 @@
+{
+ "A_termination": "rollover",
+ "top_speed": 4.882482193391591,
+ "max_accel": 7.166138512057884,
+ "t_to_90pct": 0.66,
+ "max_brake": 0.6847216869168333,
+ "t_brake_to_0.3": null,
+ "B": [
+  {
+   "delta": 0.1,
+   "termination": "rollover",
+   "steps": 1216,
+   "ay_max": 5.972815824942107,
+   "vx_at_ay_max": 4.178654107806925,
+   "curvature_ratio_at_1mps": 0.9590527644016367,
+   "vx_max": 4.58422875251966,
+   "vy_abs_max": 1.1475188868640005
+  },
+  {
+   "delta": 0.2,
+   "termination": "evaluation_limit",
+   "steps": 1350,
+   "ay_max": 6.4380205860005315,
+   "vx_at_ay_max": 3.468039123571974,
+   "curvature_ratio_at_1mps": 0.9736420191957349,
+   "vx_max": 3.5653847191380743,
+   "vy_abs_max": 1.6460871934421695
+  },
+  {
+   "delta": 0.3,
+   "termination": "evaluation_limit",
+   "steps": 1350,
+   "ay_max": 7.731067670154172,
+   "vx_at_ay_max": 2.7915933704316376,
+   "curvature_ratio_at_1mps": 0.9685374261369173,
+   "vx_max": 3.4748899074803345,
+   "vy_abs_max": 1.4947418878560206
+  },
+  {
+   "delta": 0.4,
+   "termination": "evaluation_limit",
+   "steps": 1350,
+   "ay_max": 8.153944457557262,
+   "vx_at_ay_max": 2.3359209001742163,
+   "curvature_ratio_at_1mps": 0.9661582301054737,
+   "vx_max": 3.3295722763841296,
+   "vy_abs_max": 1.8216578834811246
+  }
+ ],
+ "C_termination": "rollover",
+ "C_yaw_rate_final": -0.00018439731502439827,
+ "C_kinematic_yaw_rate": 1.1034027042611547,
+ "C_t63": 0.0,
+ "C_t90": 0.0
+}

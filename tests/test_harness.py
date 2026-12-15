@@ -1,5 +1,5 @@
 import numpy as np
-from rstack.harness import lap_times_from_progress
+from rstack.harness import lap_times_from_gate, lap_times_from_progress
 
 
 def test_lap_times_constant_speed():
@@ -20,3 +20,16 @@ def test_standing_lap_is_slower():
     progress = np.cumsum(v) * 0.02
     laps = lap_times_from_progress(t, progress, 100.0)
     assert laps[0] > laps[1] and abs(laps[1] - 20.0) < 0.05
+
+
+def test_gate_lap_times_on_a_circle():
+    t = np.arange(0, 70.0, 0.02)
+    radius, speed = 10.0, 4.0
+    angle = speed * t / radius - 0.3  # starts just before the gate at angle 0
+    xy = radius * np.c_[np.cos(angle), np.sin(angle)]
+    laps = lap_times_from_gate(t, xy, np.array([radius, 0.0]), np.array([0.0, 1.0]))
+    assert len(laps) == 4
+    np.testing.assert_allclose(laps, 2 * np.pi * radius / speed, atol=1e-3)
+    # the far side of the circle crosses the same plane but is out of reach, and
+    # driving the other way never counts
+    assert lap_times_from_gate(t, xy[::-1], np.array([radius, 0.0]), np.array([0.0, 1.0])) == []

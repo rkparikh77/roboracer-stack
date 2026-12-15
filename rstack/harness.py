@@ -19,16 +19,21 @@ from roboracer_sim import (
     ResetConfig,
     RewardConfig,
     TrackConfig,
+    VehicleConfig,
     make,
 )
 
 DT = 0.02  # control period: 2 ms physics x decimation 10
 
 
-def make_env(track: Any, duration: float, allow_offroad: bool = False) -> Any:
+def make_env(
+    track: Any, duration: float, allow_offroad: bool = False, max_speed: float = 5.0
+) -> Any:
+    """``max_speed`` is the car's target-speed cap (5 m/s is the simulator default)."""
     return make(
         EnvConfig(
             backend="mjx",
+            vehicle=VehicleConfig(maximum_target_speed=max_speed),
             track=TrackConfig(track=track),
             reset=ResetConfig(mode="authored", authored_spawn_index=0),
             observation=ObservationConfig(mode="state"),
@@ -89,6 +94,28 @@ def lap_times_from_progress(t: np.ndarray, progress: np.ndarray, lap_length: flo
     mono = np.maximum.accumulate(progress)
     crossings = np.interp(np.arange(0, n + 1) * lap_length, mono, t)
     return list(np.diff(crossings))
+
+
+def lap_times_from_gate(
+    t: np.ndarray, xy: np.ndarray, centre: np.ndarray, normal: np.ndarray, reach: float = 3.0
+) -> list[float]:
+    """Times between forward crossings of the start gate, from positions alone.
+
+    Independent of the simulator's lap counter and of its progress measure
+    (which does not advance by exactly one lap length on an offset line).
+    The first crossing happens just after the spawn, so every entry is a full lap.
+    """
+    along = (xy - centre) @ normal
+    near = np.linalg.norm(xy - centre, axis=1) < reach
+    hit = np.flatnonzero((along[:-1] < 0) & (along[1:] >= 0) & near[1:])
+    frac = -along[hit] / (along[hit + 1] - along[hit])
+    return list(np.diff(t[hit] + frac * (t[hit + 1] - t[hit])))
+
+
+def gate(env: Any) -> tuple[np.ndarray, np.ndarray]:
+    g = env.track_spec.start_gate
+    normal = np.asarray(g.normal[:2], dtype=np.float64)
+    return np.asarray(g.center[:2], dtype=np.float64), normal / np.linalg.norm(normal)
 
 
 def run(

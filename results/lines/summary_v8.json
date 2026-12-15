@@ -1,0 +1,31 @@
+{
+ "red_bull_ring": {
+  "points": 1437,
+  "solve_s": 6.5,
+  "alpha_min": -0.66,
+  "alpha_max": 0.707,
+  "at_bound_frac": 0.028,
+  "centre": {
+   "length_m": 431.06,
+   "kappa_abs_max": 0.898,
+   "int_kappa2": 3.878,
+   "predicted_lap_s": {
+    "3.0": 66.34,
+    "4.5": 62.33,
+    "6.0": 60.31,
+    "7.5": 59.05
+   }
+  },
+  "mincurv": {
+   "length_m": 428.18,
+   "kappa_abs_max": 0.446,
+   "int_kappa2": 2.084,
+   "predicted_lap_s": {
+    "3.0": 63.24,
+    "4.5": 59.72,
+    "6.0": 57.93,
+    "7.5": 56.98
+   }
+  }
+ }
+}
