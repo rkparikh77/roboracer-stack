@@ -136,3 +136,12 @@ def test_v3_bias_prior_sets_the_initial_bias():
     pf = ParticleFilterV2(corridor(), LIDAR, FILTERS["v3"][0], seed=5)
     pf.reset(0.0, 0.0, 0.0, bias=0.003)
     assert abs(pf.particles[:, 4].mean() - 0.003) < 2e-4 and pf.particles[:, 4].std() < 0.0015
+
+
+def test_v4_holds_the_bias_at_the_calibration():
+    tables = corridor()
+    pf = ParticleFilterV2(tables, LIDAR, FILTERS["v4"][0], seed=7)
+    pf.reset(0.0, 0.0, 0.0, bias=0.003)
+    for i in range(100):
+        pf.step(scan_from(tables, 4.0 * 0.02 * (i + 1), 0.0, 0.0, step=i), 4.0, 0.003)
+    np.testing.assert_allclose(pf.particles[:, 4], 0.003)
