@@ -1,9 +1,12 @@
 """Pose tracking from a 2-D lidar, a gyro and wheel speed: a particle filter.
 
-The filter reads only the scan, the gyro's yaw rate and the wheel speed; never
-the true pose. Its expected scans come from the simulator's own ray caster on
-the simulator's own obstacle map, so map and beam model are exact (an upper
-bound on what a real map would give). Simulation only.
+The filter reads only the scan, the yaw rate about the vertical and the wheel
+speed. That yaw rate is the 3-axis gyro projected using the true roll and pitch
+(see harness.Sensors); the filter never sees the true position or heading.
+
+Its expected scans come from the simulator's own ray caster on the simulator's
+own obstacle map, so map and beam model are exact (an upper bound on what a real
+map would give). Simulation only.
 """
 
 from __future__ import annotations

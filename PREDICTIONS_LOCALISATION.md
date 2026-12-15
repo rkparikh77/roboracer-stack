@@ -5,7 +5,8 @@ any filter code, recording or closed-loop run. Simulation only.
 
 ## Setup, fixed now
 
-- **Sensors the estimator may read:** the simulator's 2-D lidar (1080 beams,
+- **Sensors the estimator may read** (as amended after the first scores, see
+  below: roll and pitch now come from the true orientation): the simulator's 2-D lidar (1080 beams,
   4.7 rad, 30 m, 0.01 m noise, mounted 0.1125 m ahead of the chassis origin); the
   car's gyro yaw rate; mean wheel speed x wheel radius (includes wheel slip); the
   steering and speed commands. Never the true pose or true velocity.
@@ -58,11 +59,12 @@ Red Bull Ring, 8 m/s cap, lead speed rule, racing line. True-pose reference at
 | L6 | At 6.0 the lap is clean and within 1% of the true-pose lap time; peak true line error rises by less than 0.15 m. | off track, slower by 1% or more, or error rises by 0.15 m or more |
 | L7 | On the grid 6.0, 7.0, 8.5, the highest clean limit on the estimated pose is 7.0 or lower (true pose: at least 8.5). | clean at 8.5 |
 
-## Setup change made before any scoring
+## Setup change made after the first scores
 
-The first recordings integrated only the gyro axis normal to the car's floor. On
-Bristol's banked turns that axis sees only part of the turn about the vertical,
-so both dead reckoning and the filter lost track (errors of 8 to 16 m). The yaw
+The first recordings integrated only the gyro axis normal to the car's floor. The
+first Bristol scores came back with both dead reckoning and the filter 8 to 16 m
+off; those rows were deleted and the cause found. On Bristol's banked turns that
+axis sees only part of the turn about the vertical. The yaw
 rate is now the 3-axis gyro projected onto the vertical, using the true roll and
 pitch: a third idealisation (an IMU attitude filter estimates roll and pitch well;
 yaw it cannot). Integrated heading then matches the truth to 0.4% over 20 s on
@@ -85,14 +87,16 @@ true pose. Errors in the line frame at the true position, from 1 s on.
 | Spa, 5 m/s | particle filter | 0.39 / 0.44 | 0.43 / 0.51 | 0.15 | 113.6 / 134.8 |
 
 Noise sweep, Red Bull Ring at 8 m/s, error after one lap. Dead reckoning: 2.1 m
-with no added noise (wheel slip and the gyro's one-step lag alone), 6.8 m at
+with no added noise (wheel slip and the simulator's own sensor timing alone), 6.8 m at
 the default bias, 28.5 m at 0.01 rad/s. Particle filter: 0.30 m at the default,
 0.40 m at 3% scale error, 24.2 m at 0.01 rad/s bias (it loses track).
 
 Closed loop, Red Bull Ring, 8 m/s cap: at 6.0, 7.0 and 8.5 the car hits a wall at
-the first corner (s = 44 m, t = 6.4 s) with the estimate 1.5 m off. The error
-comes from the launch down the blind start straight: wheel speed reads high while
-the tyres slip.
+the first corner (s = 44 m, t = 6.4 s) with the estimate 1.5 m off, after the
+launch down the blind start straight. In the offline recording, integrated
+wheel speed over-reads true distance by 0.90 m in the first 4 s with no added
+noise (wheel slip) and by 1.17 m with the 1% scale error, against a filter
+along-track error of 1.16 m at 4 s.
 
 | # | Verdict | Evidence |
 |---|---|---|
@@ -100,7 +104,7 @@ the tyres slip.
 | L2 | Refuted | Bristol 0.058 m, but Spa 0.39 m |
 | L3 | Refuted | the maximum (1.10 and 2.15 m) is not inside a blind stretch: the error grows there (about 22 mm per 0.2 s) and decays about ten times more slowly after, so it peaks just after one |
 | L4 | Refuted | Red Bull Ring lateral is larger (2.11 against 1.87 m at 8 m/s; 1.03 against 0.56 at 5 m/s) |
-| L5 | Refuted | median 16.7 to 113.6 ms; the cost grows with open space near walls, where rays take many short steps |
+| L5 | Refuted | median 16.7 to 113.6 ms (in closed loop 1.3 ms, but those runs ended in open space after 6.4 s) |
 | L6 | Refuted | collision at the first corner at every limit |
 | L7 | Supported, trivially | no limit gives a clean lap |
 
@@ -108,10 +112,46 @@ the tyres slip.
 
 - The lidar is worth 10 to 100 times less error than odometry alone, but on
   these open circuits the filter as specified is not good enough to drive on.
-- Two failure modes are visible in the traces. Wheel slip under hard
-  acceleration and braking pushes the estimate along the track faster than
-  the motion model's 3% speed noise allows. And once the particles have all
-  drifted a metre off, none is near the truth, so returning scans correct the
-  estimate slowly (particle deprivation).
+- Diagnosis on the 8 m/s recording (`diagnose_filter.py`, first 40 s, every
+  0.5 s): where the error exceeds 0.5 m (72 samples), the truth is a median 39
+  cloud standard deviations from the estimate (cloud sd 0.005 to 0.09 m against
+  errors near 1 m), and the scan scores the true pose above the estimate in 63
+  of 72, by a median 14.5 in tempered log-likelihood. The beam model
+  discriminates; no particle is near the truth. The motion noise is independent
+  per step, while slip, scale error and gyro bias are correlated, so the cloud
+  stays narrow while the estimate drifts.
 - The pre-registered limits stay as written. Fixes are a new step with new
   predictions.
+
+## Limits
+
+- One noise seed and one filter seed per recording for the table above; two more
+  seeds on Bristol and Red Bull Ring at 8 m/s are reported below.
+- Closed loop waited for each filter update. At 45 to 110 ms per update, a real
+  estimate would be two to five control periods old.
+- Every closed-loop run ended 6.4 s in, during the standing start; L6 and L7 say
+  nothing about localisation at racing speed.
+- The corridor unit test was changed after it first failed: its path ran through a
+  wall (my test bug). In the same edit the run was halved to 600 steps and the two
+  dead-reckoning drift thresholds were loosened to fit the shorter run (0.5 to
+  0.1 m sideways, 1.0 to 0.5 m along); the filter's own thresholds (0.05 and
+  0.15 m) were not changed.
+
+## Seeds
+
+Particle filter, default noise, seeds 0 / 1 / 2 (noise and filter):
+
+| Recording | Lateral p99 (m) | Along p99 (m) | After one lap (m) |
+|---|---|---|---|
+| Bristol | 0.058 / 0.082 / 0.046 | 0.21 / 0.19 / 0.22 | 0.05 / 0.02 / 0.01 |
+| Red Bull Ring, 8 m/s | 2.11 / 1.68 / 1.64 | 1.87 / 1.44 / 1.50 | 0.30 / 0.33 / 0.30 |
+
+No verdict changes: Bristol stays under 0.10 m sideways on every seed, and on Red
+Bull Ring lateral exceeds along-track on every seed.
+
+## Next (to be registered before running)
+
+Particles carry their own wheel-speed scale and gyro bias, the speed noise grows
+with wheel slip, and fresh particles are drawn around the estimate when the scan
+fits poorly. Also a cheaper beam model, and closed loop with the update delay
+modelled.

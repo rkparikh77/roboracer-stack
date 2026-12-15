@@ -11,7 +11,10 @@ Simulation only: nothing here has run on a car.
   with SciPy. Median solve under 1 ms on a laptop CPU.
 - `rstack/harness.py`: runs any controller, logs every step, and times laps from
   logged positions as a check on the simulator's lap counter.
-- `PREDICTIONS.md`: what was predicted before building, and how it turned out.
+- `rstack/localise.py`: particle filter on the simulator's 2-D lidar, gyro and
+  wheel speed, with dead reckoning as the baseline.
+- `PREDICTIONS.md`, `PREDICTIONS_LOCALISATION.md`: what was predicted before
+  building, and how it turned out.
 
 ## Main results
 
@@ -38,6 +41,22 @@ rule for both controllers:
 `PREDICTIONS.md` has every prediction made before the runs, including the ones
 that were refuted (a hill-crest explanation among them), and the limits of these
 results.
+
+## Localisation (first version, does not yet work on open circuits)
+
+The car's lidar sees almost nothing on long stretches of Red Bull Ring (the
+longest blind stretch is 30.5 m). Scored offline against the truth, sideways
+error, 99th percentile over three seeds:
+
+| Circuit | Dead reckoning, error after one lap | Particle filter, sideways p99 |
+|---|---|---|
+| Bristol (walls all round) | 0.71 m | 0.05 to 0.08 m |
+| Red Bull Ring, 8 m/s | 6.8 m | 1.6 to 2.1 m |
+
+Driving on the estimate, the car hits a wall at Red Bull Ring's first corner. The
+cause, measured: wheel slip and gyro bias drift the estimate while the particle
+cloud stays a few centimetres wide, so no particle is near the truth when the
+walls come back into view. The scan itself picks the true pose correctly.
 
 ## Run
 
