@@ -369,27 +369,56 @@ on lap 1.
 | N7 | Refuted as worded. `v3_nocal` fails at 6.0 on seed 1 (the calibration part holds). `v3_noslip` fails N1 itself, so its condition is not met; its N2 numbers match v3's. |
 | N8 | Supported. Offline median 5.2 to 5.8 ms, p99 at most 6.7; closed loop the same with three runs sharing the CPU. |
 
+### Extra runs after scoring (post hoc, not predictions)
+
+Run because the first reading below over-claimed (advisor review). Closed-loop
+seeds change sensor noise and the filter's random numbers only; the simulator
+key is fixed.
+
+| Run | Result |
+|---|---|
+| Closed loop 6.0, three seeds: v2 / `v3_nocal` (slip state only) / `v3_noslip` (calibration only) / v3 | leaves the track on 2 / 1 / 0 / 0 seeds |
+| `rbr` 5 m/s lateral p99: v2 / `v3_nocal` / `v3_noslip` / v3 | 2.25 / 0.24 / 0.37 / 0.45 |
+| `rbr_v8` seeds 0 to 5 lateral p99, v3 | 0.26, 0.23, 3.49, 0.36, 0.25, 0.20 |
+| same, `v3_noslip` | 0.22, 0.33, 0.27, 0.31, 0.25, 0.31 |
+| Along error at s = 176, seeds 3 to 5, v3 / `v3_noslip` | 0.03, 0.06, 0.28, 0.54, 0.30, 0.55 / 0.62, 0.35, 0.42, 0.39, 0.17, 0.36 |
+
+Replay of the failing run (`rbr_v8`, v3, seed 2; `diagnose_along.py filter=v3
+seed=2`): at the start the estimate runs 1 m ahead in wheelspin with no returns
+(the slip state stays at 0; nothing is observed). When walls appear at 3 s the
+filter snaps back by keeping particles with a high scale (0.065) and a lower
+bias (2.0 to 1.1e-3 by 4 s). The bias then drifts to about 0 by 55 s. At the
+start of lap 2 (blind straight) the heading is 16 mrad off, and at 60 to 65 s
+the filter settles on a position 2 to 3.9 m behind the truth with a spread of
+only 0.02 to 0.13 m, the scale jumping to 0.06 to 0.075 to match. It recovers
+at 80 s after a 3.5 m lateral excursion.
+
+Late braking does not explain the faster laps on the estimate: the signed
+along-track error while braking on the flying lap is +0.01 to +0.02 m on all six
+clean runs.
+
 ### Reading (post hoc)
 
-- **Driving on the estimate now works up to 7.0 m/s^2** on all three seeds, the
-  first time any filter here completed a lap without leaving the track. That is
-  one limit below the true pose (8.5). The flying laps on the estimate are 0.06
-  to 0.12 s faster than on the true pose; I have not explained why.
-- **The calibration is what helped.** Without it (`v3_nocal`) one seed of three
-  leaves the track at 6.0, and Red Bull Ring 5 m/s goes from 2.25 to 0.45 m.
-- **The slip state did nothing measurable.** The diagnosed scale-absorbs-slip
-  drift (0.5 m behind at s = 176) is still there with and without it. The
-  mechanism arithmetic held, but this state does not fix it. It stays in v3 only
-  because it was registered; the next version should drop it unless a test on
-  the recordings shows an effect.
-- **The bias is still not held.** It starts right and is pulled away by the
-  filter (worst: 0.0020 to 0.0009 in 10 s, seed 2 offline, which then fails).
-  The likely reason is the same selection effect as at the start, now with a
-  narrower prior; not yet checked.
+- **Driving on the estimate now works up to 7.0 m/s^2** on all three seeds; the
+  first time any filter here completed a lap without leaving the track. One
+  limit below the true pose (8.5). The 0.06 to 0.12 s faster laps are not
+  explained.
+- **Which change helped is not settled.** In closed loop at 6.0 the runs with
+  the calibration never left the track (6 of 6) and those without did on 3 of 6,
+  but that is three seeds per cell. Offline the picture differs: at 5 m/s the
+  slip state alone did best, and the one offline failure (seed 2) was with
+  both changes while the same seed without the slip state was fine.
+- **A common pattern in every failure seen so far:** after a stretch with no
+  returns, when walls come back the filter re-chooses position together with
+  the slow states (scale, bias), and can lock confidently onto a wrong
+  along-track position with a matching wrong scale. The cloud is over-confident
+  (seed 2: error a median 4.6 times the spread).
 - Peak line error on the estimate (0.22 to 0.58 m) is about twice the true
-  pose's, and the estimate's position error p99 is 0.6 to 1.0 m.
+  pose's; the estimate's position error p99 is 0.6 to 1.0 m.
 
 ### Next (to be registered before running)
 
-Hold the bias at the calibrated value (no per-particle bias) and compare with v3
-on all three seeds; drop the slip state if it still shows no effect.
+Not chosen yet. Candidates: stop reacquisition from rewriting the slow states
+(e.g. resample position only, or inflate the cloud before walls return), or keep
+the bias fixed at the calibrated value. Any of these needs more than three
+seeds per cell to be judged.

@@ -1,0 +1,15 @@
+along error p99 |e| 3.812 mean -0.363
+error / cloud spread: median 4.6 p95 100.8
+steps with <60 of 1080 beams returning: 51%
+along error growth per second: few returns 0.427 many returns 0.508
+needed scale (true slip+scale) mean 0.0181 sd 0.0193 | filter's mean scale 0.0168 | corr(needed, filter) -0.06
+mean bias state e-3 at t = 1, 4, 10, 30 s: [2.01, 1.08, 0.94, -0.2] (true +3.0)
+worst along errors (t, err, spread, returning, s):
+  t=  77.3 err=-3.93 spread=0.07 ret=156 s=133
+  t=  75.4 err=-3.82 spread=0.03 ret=39 s=118
+  t=  76.3 err=-3.78 spread=0.03 ret=52 s=125
+  t=  74.2 err=-3.75 spread=0.05 ret=59 s=109
+  t=  70.2 err=-3.70 spread=0.13 ret=485 s=79
+  t=  73.2 err=-3.67 spread=0.05 ret=94 s=102
+  t=  72.4 err=-3.58 spread=0.03 ret=147 s=96
+  t=  70.6 err=-3.53 spread=0.09 ret=443 s=82
