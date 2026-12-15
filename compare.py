@@ -47,12 +47,18 @@ for config in configs:
         # the shared profile governs: scale 1, no extra lateral cap, full steering
         policy, _ = pure_pursuit(env, path=csv, authored_speed_scale=1.0, maximum_speed=CAP,
                                  maximum_lateral_acceleration=50.0, steering_limit=0.4189, minimum_speed=0.5, maximum_lookahead=LOOKAHEAD)
+        if RULE == "lead":
+            policy = with_lead_speed(policy, Line.from_csv(csv))
     else:
         policy = MPCPolicy(line, MPCConfig(maximum_lookahead=LOOKAHEAD, speed_lead_s=SPEED_LOOP_TAU if RULE == "lead" else None))
     r = run(env, policy)
     # distance from the intended line, measured the same way for both controllers
     probe = Line.from_csv(csv)
-    line_error = np.array([probe.project(p)[1] for p in r.xy])
+    where = np.array([probe.project(p) for p in r.xy])
+    line_error = where[:, 1]
+    # how far each speed command runs ahead of the plan at the car's own position;
+    # this is what the speed rule changes, so it is logged as a check on the rule
+    command_lead = r.action[:, 0 + 1] - probe.at(where[:, 0])[1]
     laps = r.lap_times(L)
     gate_laps = lap_times_from_gate(r.t, r.xy, *gate(env))
     np.savez_compressed(f"results/traces/{track}_{controller}_{line_name}_ay{ay}{TAG}.npz", t=r.t, xy=r.xy, vx=r.vx, vy=r.vy, yaw_rate=r.yaw_rate, action=r.action, line_error=line_error, offroad=r.offroad)
@@ -62,6 +68,7 @@ for config in configs:
         flying_lap=round(r.sim_lap_times[-1], 2) if len(r.sim_lap_times) > 1 else None,
         peak_line_error=round(float(np.abs(line_error[flying]).max()), 3) if flying.any() else None,
         rms_line_error=round(float(np.sqrt(np.mean(line_error[flying] ** 2))), 3) if flying.any() else None,
+        command_lead_p99=round(float(np.percentile(command_lead, 99)), 2),
         offroad_frames=int(r.offroad.sum()), max_ay=round(float(np.percentile(np.abs(r.vx * r.yaw_rate), 99.5)), 2),
         max_abs_vy=round(float(np.abs(r.vy).max()), 2), mean_speed=round(float(r.vx[flying].mean()), 2) if flying.any() else None,
         steer_rate_rms=round(float(np.sqrt(np.mean(np.diff(r.action[:, 0]) ** 2)) / 0.02), 2),
