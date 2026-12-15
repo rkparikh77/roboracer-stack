@@ -84,9 +84,10 @@ if run_pf:
         pf = ParticleFilterV2(tables, lidar, FilterV2Config(correlated=(kind == "v2")), seed=seed)
     pf.reset(*start)
     est, times = [], []
+    scans = rec["scans"]  # NpzFile re-reads the whole array on every index; load once
     for i in range(len(truth)):
         t0 = time.perf_counter()
-        est.append(pf.step(rec["scans"][i], speed[i], gyro[i]))
+        est.append(pf.step(scans[i], speed[i], gyro[i]))
         times.append(time.perf_counter() - t0)
     times = np.array(times[20:]) * 1e3
     summary("particle_filter", np.array(est), dict(update_ms_median=round(float(np.median(times)), 1), update_ms_p99=round(float(np.percentile(times, 99)), 1)))

@@ -42,21 +42,29 @@ rule for both controllers:
 that were refuted (a hill-crest explanation among them), and the limits of these
 results.
 
-## Localisation (first version, does not yet work on open circuits)
+## Localisation (lidar particle filter, simulation only)
 
 The car's lidar sees almost nothing on long stretches of Red Bull Ring (the
-longest blind stretch is 30.5 m). Scored offline against the truth, sideways
-error, 99th percentile over three seeds:
+longest blind stretch is 30.5 m). Scored offline against the truth on recordings
+driven on the true pose; sideways error, 99th percentile:
 
-| Circuit | Dead reckoning, error after one lap | Particle filter, sideways p99 |
-|---|---|---|
-| Bristol (walls all round) | 0.71 m | 0.05 to 0.08 m |
-| Red Bull Ring, 8 m/s | 6.8 m | 1.6 to 2.1 m |
+| Circuit | Dead reckoning, error after one lap | Filter v1 | Filter v2 |
+|---|---|---|---|
+| Bristol (walls all round) | 0.71 m | 0.06 m | 0.13 to 0.24 m |
+| Red Bull Ring, 8 m/s, three seeds | 6.8 m | 1.6 to 2.1 m | 0.19 to 0.46 m |
+| Spa | 41 m | 0.39 m | 0.44 m |
 
-Driving on the estimate, the car hits a wall at Red Bull Ring's first corner. The
-cause, measured: wheel slip and gyro bias drift the estimate while the particle
-cloud stays a few centimetres wide, so no particle is near the truth when the
-walls come back into view. The scan itself picks the true pose correctly.
+v1 lost the truth on open circuits: its beam model was too sharp, so the particle
+cloud stayed a few centimetres wide while slip and gyro bias moved the car away.
+v2 (likelihood-field beams, per-particle wheel-speed scale and gyro bias) keeps
+track on every recording, including five times the gyro bias, at about 6 ms per
+update. It is less precise where walls are close.
+
+**Driving on the estimate still fails.** On Red Bull Ring the car leaves the
+track at every limit tried: 28 to 30 s in at the two lower limits; at the
+highest it completes one lap (58.6 s) and leaves 63 s in. The error grows along the track on a stretch with few
+returns, and the car turns in at the wrong place. Predictions, verdicts and the
+full tables are in [PREDICTIONS_LOCALISATION.md](PREDICTIONS_LOCALISATION.md).
 
 ## Run
 

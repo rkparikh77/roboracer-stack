@@ -104,7 +104,7 @@ along-track error of 1.16 m at 4 s.
 | L2 | Refuted | Bristol 0.058 m, but Spa 0.39 m |
 | L3 | Refuted | the maximum (1.10 and 2.15 m) is not inside a blind stretch: the error grows there (about 22 mm per 0.2 s) and decays about ten times more slowly after, so it peaks just after one |
 | L4 | Refuted | Red Bull Ring lateral is larger (2.11 against 1.87 m at 8 m/s; 1.03 against 0.56 at 5 m/s) |
-| L5 | Refuted | median 16.7 to 113.6 ms (in closed loop 1.3 ms, but those runs ended in open space after 6.4 s) |
+| L5 | Refuted as first scored; **supported after correction** | first scored: median 16.7 to 113.6 ms. Those times included a 45 ms re-read of the recording per step (scoring-script bug, found during v2). Re-timed: median 2.7 to 3.7 ms, p99 6.7 to 10.8 ms on Bristol, Red Bull Ring 8 m/s and Spa |
 | L6 | Refuted | collision at the first corner at every limit |
 | L7 | Supported, trivially | no limit gives a clean lap |
 
@@ -127,8 +127,9 @@ along-track error of 1.16 m at 4 s.
 
 - One noise seed and one filter seed per recording for the table above; two more
   seeds on Bristol and Red Bull Ring at 8 m/s are reported below.
-- Closed loop waited for each filter update. At 45 to 110 ms per update, a real
-  estimate would be two to five control periods old.
+- Closed loop waited for each filter update. (This note first said updates took
+  45 to 110 ms; that was the timing bug corrected under L5. Real updates take
+  under one 20 ms control period.)
 - Every closed-loop run ended 6.4 s in, during the standing start; L6 and L7 say
   nothing about localisation at racing speed.
 - The corridor unit test was changed after it first failed: its path ran through a
@@ -199,3 +200,63 @@ errors instead of assuming a calibration.
 | M5 | Ablation: v2's beam model with v1's motion model still loses track on Red Bull Ring 8 m/s (lateral p99 above 1 m). This isolates the motion model as the fix. | 1 m or less |
 | M6 | Closed loop, Red Bull Ring 8 m/s cap, 6.0 m/s^2: clean lap, within 1% of the true-pose 59.00 s, peak true line error under 0.30 m. | off track or collision, 1% or slower, or 0.30 m or more |
 | M7 | On the grid 6.0, 7.0, 8.5 the highest clean limit on the estimate is 7.0 (true pose: at least 8.5). | any other limit |
+
+## v2 outcome (2026-12-15)
+
+Settings unchanged from the registered ones. Lateral p99 in metres, seed 0 unless
+stated; v1 in brackets.
+
+| Recording | v2 lateral p99 | after one lap |
+|---|---|---|
+| Red Bull Ring 8 m/s, seeds 0 / 1 / 2 | 0.295 / 0.193 / 0.455 (v1 2.11 / 1.68 / 1.64) | 0.42 / 0.35 / 0.38 |
+| Red Bull Ring 5 m/s | 2.254 (v1 1.03) | 0.27 |
+| Spa | 0.435 (v1 0.39) | 0.65 |
+| Bristol, seeds 0 / 1 / 2 | 0.239 / 0.125 / 0.125 (v1 seed 0: 0.058) | 0.09 / 0.08 / 0.14 |
+| Red Bull Ring 8 m/s, gyro bias 0.01 | 1.717 | 0.54 (v1 lost, 24 m) |
+| Ablation: v2 beams, v1 motion, Red Bull Ring 8 m/s | 0.588 | 0.29 |
+
+| # | Verdict |
+|---|---|
+| M1 | Refuted: seed 2 is 0.455. Seeds 0 and 1 pass. All three are 4 to 9 times better than v1. |
+| M2 | Refuted: Spa 0.435, Bristol 0.125 to 0.239. v2 is no better than v1 on Spa and worse on Bristol. |
+| M3 | Refuted by a small margin: 0.54 m. The filter no longer loses track (v1: 24 m). |
+| M4 | Supported, after fixing the timing bug below. Re-timed v2 seed 0: Bristol 6.9 / 8.5 ms (median / p99), Red Bull Ring 8 m/s 5.9 / 8.5, Red Bull Ring 5 m/s 5.4 / 6.5, Spa 5.4 / 6.8; closed loop 5.4 to 6.4 / 6.5 to 10.6. Not re-timed: the seed 1-2, bias and ablation runs (same code, same maps). v1 re-timed: 2.7 to 3.7 / 6.7 to 10.8. |
+| M5 | Refuted: the ablation stays on track (0.588 m, not above 1 m). The new beam model on its own does most of the work; the correlated motion states add a further factor of 2 on this run. |
+| M6 | Refuted: at 6.0 m/s^2 the car leaves the track at t = 28.5 s (sustained off-road). |
+| M7 | Refuted: no limit on the grid gives a clean lap. 7.0 fails like 6.0; 8.5 completes one lap (58.6 s) and leaves the track 63 s in. |
+
+### Reading (post hoc)
+
+- **Open circuits are now tracked offline.** The failure that stopped v1 (the
+  truth leaving a centimetre-wide cloud on the 8 m/s recording) is gone on all
+  three seeds and with five times the gyro bias. M5 says the main cause was the
+  beam model, not the motion model as I predicted: per-beam ray casting with
+  sd 0.10 m over-weighted small range differences, and the likelihood field is
+  more forgiving.
+- **Precision got worse where v1 already worked.** Bristol 0.06 to 0.13-0.24,
+  Red Bull Ring 5 m/s 1.03 to 2.25. The likelihood field scores the end point
+  against the nearest obstacle on the map, which is coarser than the expected
+  range along the beam (checked before the scoring runs: best-scoring shift has
+  mean 0.07 to 0.11 m against 0.003 m for v1, with no bias). I did not tune it
+  after seeing these numbers.
+- **Closed loop fails in the same way at every limit.** The controller follows
+  the estimate closely, so the true line error equals the estimate error (6.0
+  run: line error -0.81 m when lateral estimate error is +0.80 m). The error
+  grows from about 21 s, first along the track (-0.45 m at 24 s), then sideways
+  at the next corner (+1.87 m at 30 s). An along-track error on a stretch with
+  few returns makes the car turn in at the wrong place. Offline errors on the
+  recordings driven on true pose do not predict this: closed loop the car's own
+  errors change the path and what the lidar sees.
+- **Timing.** The first offline update times (v1 17 to 114 ms, v2 34 to 116 ms)
+  were wrong: the scoring script re-read the whole scan array from the
+  compressed recording on every step (45 ms per read), inside the timed region.
+  Fixed; rows written before the fix keep the inflated times and are superseded
+  by the re-timed rows. Accuracy columns are unchanged by the fix (the filter is seeded and got the
+  same data).
+
+### Next (to be registered before running)
+
+Along-track error on low-return stretches is now the limiting error. Options: use
+the lap's known geometry as a prior on along-track position (map matching on
+curvature from the gyro), or slow the speed command when the cloud's along-track
+spread is large. Not started.
