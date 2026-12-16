@@ -79,12 +79,13 @@ fresh offline seeds go more than 1 m off). v4 holds the gyro bias at the
 calibrated value: 2 of 60 (paired test p = 0.125, not significant). Both lap
 cleanly at 6.0 and 7.0 on six more seeds; v4 tracks the line worse at 6.0 and
 better at 7.0, so neither is clearly better. The bias in the simulator is
-constant; a real gyro's drifts, which a fixed bias would not follow. At 8.5 it leaves
-the track on 3 of 6 seeds. The failures start at one sparse corner
-(s = 226, where 1 to 3 of the filter's 90 beams return): with the true pose
-only at that corner the car gets through it. A sideslip state did not help;
-adding full-scan beams on sparse corners (v6) made the filter worse at every speed
-(registered and refuted). Predictions, verdicts and the
+constant; a real gyro's drifts, which a fixed bias would not follow. At 8.5, over 18 seeds, v4 laps
+clean on 3, has 1 to 8 off-track frames on 5 and leaves the track on 10. Most
+failures start at one sparse corner (s = 226, 1 to 3 of the filter's 90 beams
+return), the rest near s = 280 to 300; given the true pose at the first corner,
+the car gets through it and then fails at the second. A sideslip state (v5)
+and adding full-scan beams whenever few return (v6) both failed; v6 was
+registered and made the filter worse at every speed. Predictions, verdicts and the
 full tables are in [PREDICTIONS_LOCALISATION.md](PREDICTIONS_LOCALISATION.md).
 
 ## Run

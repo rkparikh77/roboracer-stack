@@ -536,10 +536,10 @@ failures):
    | Pose noise | Seed 3 | Seed 4 | Seed 7 |
    |---|---|---|---|
    | 0 | clean | clean | clean |
-   | 1 cm, 1 mrad | 1 frame off | 66 frames off | collision |
-   | 2 cm, 2 mrad | left track | left track | 3 frames off |
-   | 5 cm, 5 mrad | left track | left track | left track |
-   | 10 cm, 10 mrad | left track | left track | left track |
+   | 1 cm, 10 mrad | 1 frame off | 66 frames off | collision |
+   | 2 cm, 20 mrad | left track | left track | 3 frames off |
+   | 5 cm, 50 mrad | left track | left track | left track |
+   | 10 cm, 100 mrad | left track | left track | left track |
 
    Calibration at 7.0, same seeds: 1 cm and 2 cm are clean on all six runs.
 
@@ -625,11 +625,20 @@ attacks the jitter directly, or give the controller margin at 8.5.
 | R5 | Refuted by Red Bull Ring 5 m/s: 0.354 against 0.264. Bristol median 0.249 (0.218), Spa 0.449 (0.465) within bounds. |
 | R6 | Supported. Median update at most 6.6 ms. |
 
-**Reading.** Adding full-scan beams when the filter's own beams are sparse makes
-the filter worse everywhere, including at speeds v4 handles cleanly. The
+**Reading.** The trigger was broader than intended: fewer than 30 of the 90
+beams return on 93% of steps (v4, 7.0, seed 9), so v6 added full-scan beams
+almost all the time, not only at the sparse corner. What is refuted is "extra
+beams whenever fewer than 30 return", and that made the filter worse
+everywhere, including at speeds v4 handles cleanly (the v6 failures at 6.0 and
+7.0 start at s = 187 to 225 with 0.5 to 2.1 m of estimate error). The
 2-of-3 design result did not hold up on fresh seeds. A likely reason,
 unchecked: the added beams are neighbours on the same few wall patches, so
 their errors are correlated, and counting 30 of them as independent makes the
 weights overconfident. v4 stays the default; v6 stays in `FILTERS` only
-because its rows reference it. The 8.5 failures remain located at the sparse
-corner at s = 226 and remain unfixed.
+because its rows reference it. Extra beams only at s = 221 itself is untested.
+
+On the fresh seeds 9 to 20, v4's 8.5 failures start at s = 225 to 227 on 7 of
+9 and at s = 279 or 299 on 2. Over all 18 v4 seeds at 8.5: 3 clean, 5 with 1 to
+8 off-track frames, 10 leave the track. The design-seed handover showed that
+getting through s = 226 alone does not give a clean lap (all three then failed
+at s = 279 to 302). 8.5 is unfixed.
