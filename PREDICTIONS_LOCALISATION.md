@@ -512,3 +512,42 @@ Fresh data: `rbr_v8` seeds 40 to 99; closed-loop seeds 3 to 8; Bristol seeds
 Sideslip-aware motion noise (sideways noise growing with measured lateral
 acceleration, speed x yaw rate) for the 8.5 failures; and a look at the two
 remaining v4 lock seeds (52, 60).
+
+## 8.5 m/s^2: diagnosis before registering a sideslip fix (2026-12-15, not registered)
+
+The v4 write-up called the 8.5 failures consistent with unmodelled sideslip.
+Before registering a fix, three checks, all on design seeds 3, 4, 7 (the v4
+failures):
+
+1. **Baseline matches.** `record.py` at 8.5 (cap 8, line `_v8`, the same MPC
+   settings as `drive_localised.py`) runs 140 s with 0 off-track frames
+   (`results/raw/rbr_a85.npz`).
+2. **A sideslip state did not help.** v5 (v4 plus a per-particle sideways speed,
+   AR(1) with tau 0.3 s, noise 0.06 m/s per m/s^2 of wheel speed x gyro above 6
+   m/s^2, sized from the true-pose 8.5 trace) left the track on all three seeds
+   (101, 197, 101 off-track frames; v4 120, 153, 177). On seed 7 its estimate
+   stayed within 0.25 m through the slide and was 0.08 m off when the car left
+   the track. Seeds 3 and 4 got past that corner and spun later (sideways speed
+   3 to 6 m/s).
+3. **The controller has no margin at 8.5.** No filter, the MPC gets the true pose
+   plus white noise of N cm and N mrad (`drive_localised.py ... oracleN`), with
+   the same noisy wheel speed:
+
+   | Pose noise | Seed 3 | Seed 4 | Seed 7 |
+   |---|---|---|---|
+   | 0 | clean | clean | clean |
+   | 1 cm, 1 mrad | 1 frame off | 66 frames off | collision |
+   | 2 cm, 2 mrad | left track | left track | 3 frames off |
+   | 5 cm, 5 mrad | left track | left track | left track |
+   | 10 cm, 10 mrad | left track | left track | left track |
+
+**Reading.** At 8.5 the line plus MPC tolerates almost no pose error: 1 to 2 cm
+of white noise is enough to fail. White noise is not the filter's error (which
+is smaller step to step and correlated), so the threshold for the filter is not
+measured, but no realistic localiser is under 1 cm. The 8.5 failures are a
+control-margin limit, not a motion-model gap, and the sideslip state is dropped:
+no predictions were registered for it, and it is not a result. v5 stays in
+`FILTERS` only because the design-check rows reference it.
+
+**Next, if wanted:** a controller-side fix (a margin on the line, or a lower
+lateral-acceleration target when driving on an estimate), registered first.

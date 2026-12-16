@@ -79,10 +79,10 @@ fresh offline seeds go more than 1 m off). v4 holds the gyro bias at the
 calibrated value: 2 of 60 (paired test p = 0.125, not significant). Both lap
 cleanly at 6.0 and 7.0 on six more seeds; v4 tracks the line worse at 6.0 and
 better at 7.0, so neither is clearly better. The bias in the simulator is
-constant; a real gyro's drifts, which a fixed bias would not follow. At 8.5 the
-car slides sideways at one corner (it does on the true pose too, and stays on);
-the filter's motion model does not allow for that, the estimate goes about
-0.4 m off during the slide, and the car leaves the track on 3 of 6 seeds. Predictions, verdicts and the
+constant; a real gyro's drifts, which a fixed bias would not follow. At 8.5 it leaves
+the track on 3 of 6 seeds. That is a control-margin limit, not a filter one: on
+the true pose plus 1 to 2 cm of white noise the car also leaves the track, and a
+filter with a sideslip state did not help. Predictions, verdicts and the
 full tables are in [PREDICTIONS_LOCALISATION.md](PREDICTIONS_LOCALISATION.md).
 
 ## Run

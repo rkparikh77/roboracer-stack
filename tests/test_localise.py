@@ -145,3 +145,18 @@ def test_v4_holds_the_bias_at_the_calibration():
     for i in range(100):
         pf.step(scan_from(tables, 4.0 * 0.02 * (i + 1), 0.0, 0.0, step=i), 4.0, 0.003)
     np.testing.assert_allclose(pf.particles[:, 4], 0.003)
+
+
+def test_v5_sideslip_state_opens_only_in_hard_cornering_and_decays():
+    tables = corridor()
+    pf = ParticleFilterV2(tables, LIDAR, FILTERS["v5"][0], seed=7)
+    pf.reset(0.0, 0.0, 0.0)
+    pf.predict(5.0, 1.0)  # 5 m/s^2, below the 6 m/s^2 gate
+    assert np.all(pf.particles[:, 6] == 0.0)
+    for _ in range(10):
+        pf.predict(5.0, 2.0)  # 10 m/s^2
+    spread = pf.particles[:, 6].std()
+    assert spread > 0.2  # m/s
+    for _ in range(50):  # 1 s of straight driving, about 3 time constants
+        pf.predict(5.0, 0.0)
+    assert pf.particles[:, 6].std() < 0.1 * spread

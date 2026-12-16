@@ -171,6 +171,11 @@ class FilterV2Config:
     drive_slip_sigma: float = 0.0
     drive_slip_sigma_accel: float = 0.0  # extra per-step noise per m/s^2 of wheel acceleration
     drive_slip_tau: float = 0.5  # s
+    # v5: a per-particle sideways speed (body sideslip) that decays with side_slip_tau; its noise
+    # grows with lateral acceleration (wheel speed x gyro) above side_slip_gate; 0 = off (v4)
+    side_slip_sigma_accel: float = 0.0  # per-step noise, m/s per m/s^2 above the gate
+    side_slip_gate: float = 6.0  # m/s^2
+    side_slip_tau: float = 0.3  # s
     init_xy_sigma: float = 0.05
     init_yaw_sigma: float = 0.02
 
@@ -187,7 +192,7 @@ class ParticleFilterV2:
         self.beam_index = np.arange(config.beams) * config.beam_stride
         full = -lidar.fov / 2.0 + np.arange(lidar.num_beams) * lidar.angle_increment
         self.angles = full[self.beam_index]
-        self.particles = np.zeros((config.particles, 6))
+        self.particles = np.zeros((config.particles, 7))
         self.weights = np.full(config.particles, 1.0 / config.particles)
         self._last_speed, self._accel = None, 0.0
 
@@ -210,6 +215,7 @@ class ParticleFilterV2:
             (c.scale_init if c.correlated else 0.0) * self.rng.standard_normal(n),
             bias + (c.bias_init if c.correlated else 0.0) * self.rng.standard_normal(n),
             np.zeros(n),
+            np.zeros(n),
         ]
         self.weights = np.full(n, 1.0 / n)
         self._last_speed, self._accel = None, 0.0
@@ -229,6 +235,10 @@ class ParticleFilterV2:
         v = speed * (1.0 - p[:, 3] - p[:, 5]) + sigma_v * self.rng.standard_normal(n)
         w = yaw_rate - p[:, 4] + c.yaw_rate_sigma * self.rng.standard_normal(n)
         side = c.slip_sigma * self.rng.standard_normal(n)
+        if c.side_slip_sigma_accel > 0.0:
+            sigma_side = c.side_slip_sigma_accel * max(abs(speed * yaw_rate) - c.side_slip_gate, 0.0)
+            p[:, 6] = np.exp(-dt / c.side_slip_tau) * p[:, 6] + sigma_side * self.rng.standard_normal(n)
+            side = side + p[:, 6]
         heading = p[:, 2] + 0.5 * w * dt
         p[:, 0] += (v * np.cos(heading) - side * np.sin(heading)) * dt
         p[:, 1] += (v * np.sin(heading) + side * np.cos(heading)) * dt
@@ -288,5 +298,6 @@ FILTERS = {
     "v3_nocal": (replace(V3, bias_init=0.005), False),
     "v3_noslip": (replace(V3, drive_slip_sigma=0.0, drive_slip_sigma_accel=0.0), True),
     "v4": (replace(V3, bias_init=0.0, bias_walk=0.0), True),  # v3 with the bias held at the standstill calibration
+    "v5": (replace(V3, bias_init=0.0, bias_walk=0.0, side_slip_sigma_accel=0.06), True),  # v4 plus the sideslip state
 }
 HOLD_STEPS = 50  # v3: stand still for 1 s at the start to measure the gyro bias

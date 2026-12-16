@@ -2,7 +2,8 @@
 
 The controller gets the filter's (x, y, yaw) and the noisy wheel speed; the true
 pose is used only to score. Simulation only.
-usage: drive_localised.py TRACK CAP AY LINE_TAG DURATION [v1|v2|v3|v3_nocal|v3_noslip] [seed=0]
+usage: drive_localised.py TRACK CAP AY LINE_TAG DURATION [v1|v2|v3|v3_nocal|v3_noslip|v4|v5|oracleN] [seed=0]
+oracleN: no filter; the controller gets the true pose plus white noise of N cm and N mrad (a control-margin check).
 """
 import json
 import sys
@@ -25,6 +26,7 @@ sensors = Sensors(env)
 arrays = env.track_spec.to_numpy()
 tables = build_lidar_tables(np.asarray(arrays.heightfield_m, np.float32), np.asarray(arrays.origin_xy), np.asarray(arrays.cell_size_xy), env.config.lidar)
 config, calibrate = FILTERS.get(kind, (None, False))
+oracle = float(kind[6:]) / 100.0 if kind.startswith("oracle") else None
 pf = ParticleFilterV2(tables, env.config.lidar, config, seed=seed) if config else ParticleFilter(tables, env.config.lidar, seed=seed)
 csv = f"results/lines/{track}_mincurv_ay{ay}{line_tag}.csv"
 mpc = MPCPolicy(Line.from_csv(csv), MPCConfig(speed_lead_s=SPEED_LOOP_TAU))
@@ -53,6 +55,9 @@ for i in range(step_index, int(env.config.max_steps)):
     speed = wheel * (1 + noise.speed_scale) + noise.speed_sigma * rng.standard_normal()
     t0 = time.perf_counter()
     estimate = pf.step(scan, speed, gyro)
+    if oracle is not None:
+        txy, tyaw, *_ = body_state(state)
+        estimate = (txy[0] + oracle * rng.standard_normal(), txy[1] + oracle * rng.standard_normal(), tyaw + oracle * rng.standard_normal())
     update_ms.append((time.perf_counter() - t0) * 1e3)
     xy, yaw, vx, *_ = body_state(state)
     truth.append((xy[0], xy[1], yaw)); est.append(estimate); offroad.append(bool(info.offroad))
