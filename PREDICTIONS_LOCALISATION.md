@@ -613,3 +613,23 @@ Clean = termination 0 and no off-track frame. Fresh seeds only.
 | R5 | Offline Bristol seeds 0 to 2 (median), Spa seed 0, Red Bull Ring 5 m/s seed 0: v6 lateral p99 within 0.05 m of v4's (0.218, 0.465, 0.264). | any off by more |
 | R6 | Median update under 10 ms in every run above. | any at or over |
 attacks the jitter directly, or give the controller margin at 8.5.
+
+### v6 outcome (2026-12-15)
+
+| # | Verdict |
+|---|---|
+| R1 | Refuted. At 8.5, seeds 9 to 20: v6 clean on 0 of 12, v4 on 3 of 12. |
+| R2 | Refuted. Off-track frames: v6 1333, v4 1151. |
+| R3 | Refuted. v6 not clean on 5 of 12 (7.0: 4 of 6 leave the track; 6.0: 1 of 6). v4 clean on all 12. |
+| R4 | Refuted. Offline seeds 40 to 99: v6 fails on 4 of 60 (52, 57, 60, 81; v4 52, 60); median lateral p99 0.347 against v4's 0.246. |
+| R5 | Refuted by Red Bull Ring 5 m/s: 0.354 against 0.264. Bristol median 0.249 (0.218), Spa 0.449 (0.465) within bounds. |
+| R6 | Supported. Median update at most 6.6 ms. |
+
+**Reading.** Adding full-scan beams when the filter's own beams are sparse makes
+the filter worse everywhere, including at speeds v4 handles cleanly. The
+2-of-3 design result did not hold up on fresh seeds. A likely reason,
+unchecked: the added beams are neighbours on the same few wall patches, so
+their errors are correlated, and counting 30 of them as independent makes the
+weights overconfident. v4 stays the default; v6 stays in `FILTERS` only
+because its rows reference it. The 8.5 failures remain located at the sparse
+corner at s = 226 and remain unfixed.

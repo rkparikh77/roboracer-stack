@@ -83,7 +83,8 @@ constant; a real gyro's drifts, which a fixed bias would not follow. At 8.5 it l
 the track on 3 of 6 seeds. The failures start at one sparse corner
 (s = 226, where 1 to 3 of the filter's 90 beams return): with the true pose
 only at that corner the car gets through it. A sideslip state did not help;
-v6 (extra full-scan beams on sparse corners) is registered and being tested. Predictions, verdicts and the
+adding full-scan beams on sparse corners (v6) made the filter worse at every speed
+(registered and refuted). Predictions, verdicts and the
 full tables are in [PREDICTIONS_LOCALISATION.md](PREDICTIONS_LOCALISATION.md).
 
 ## Run
