@@ -72,7 +72,7 @@ that, the filter could pick up a wrong bias during wheelspin at the start, and
 the heading then drifted on blind straights. With it, the car laps Red
 Bull Ring on the estimate with no off-track frame at 6.0 and 7.0 m/s^2 on all
 three seeds (flying laps 58.34 to 58.94 s; true pose 59.00 and 58.44 s), but
-not at 8.5, where it runs on the true pose. Peak line error is 1.2 to 4.5 times the
+not at 8.5, where it runs on the true pose. Peak line error is 1.1 to 4.5 times the
 true pose's. Three seeds is too few to say which of the two changes did it, and
 after a blind stretch the filter can lock onto a wrong position (v3: 6 of 60
 fresh offline seeds go more than 1 m off). v4 holds the gyro bias at the
