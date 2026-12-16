@@ -478,10 +478,10 @@ Fresh data: `rbr_v8` seeds 40 to 99; closed-loop seeds 3 to 8; Bristol seeds
 
 | # | Verdict |
 |---|---|
-| Q1 | Refuted on the v4 bound. On fresh seeds 40 to 99, v4 fails on 2 of 60 (seeds 52, 60; worst 2.0 m), v3 on 6 of 60 (worst 7.0 m). Both v4 failures are seeds where v3 also fails. 2 of 60 against 6 of 60 is still not significant on its own (Fisher p about 0.27). |
+| Q1 | Refuted on the v4 bound. On fresh seeds 40 to 99, v4 fails on 2 of 60 (seeds 52, 60; worst 2.0 m), v3 on 6 of 60 (worst 7.0 m). Both v4 failures are seeds where v3 also fails. v3 and v4 draw the same random numbers on each seed, so the test is paired: v3 fails alone on 4 seeds (55, 58, 66, 82), v4 never fails alone; exact p = 0.125. Not significant on its own. |
 | Q2 | Supported. Median lateral p99: v4 0.246, v3 0.261. |
 | Q3 | Refuted by Bristol seed 2: 0.244 against v3's 0.122. Bristol seeds 0, 1: 0.218, 0.183 (v3 0.245, 0.229); Spa 0.465 (0.51); Red Bull Ring 5 m/s 0.264 (0.448). |
-| Q4 | Supported. v4 clean on all 12 runs at 6.0 and 7.0, seeds 3 to 8 (flying laps 58.90 to 58.94 and 58.32 to 58.36 s). v3 was also clean on all 12, so these seeds do not separate them. Peak line error at 6.0 was higher for v4 (0.31 to 0.55 m) than v3 (0.20 to 0.45). |
+| Q4 | Supported. v4 clean on all 12 runs at 6.0 and 7.0, seeds 3 to 8 (flying laps 58.90 to 58.94 and 58.32 to 58.36 s). v3 was also clean on all 12, so these seeds do not separate them. Peak line error: at 6.0 v4 is higher on all six seeds (0.31 to 0.55 m against 0.20 to 0.45; true pose 0.123); at 7.0 v4 is lower on all six (0.25 to 0.49 against 0.27 to 0.70; true pose 0.228). |
 | Q5 | Supported. At 8.5 v4 leaves the track on 3 of 6 seeds and has 3 to 8 off-track frames on the other 3; no clean run. |
 | Q6 | Supported. Median 5.3 to 7.0 ms (closed loop with six runs sharing the CPU). |
 
@@ -492,8 +492,20 @@ Fresh data: `rbr_v8` seeds 40 to 99; closed-loop seeds 3 to 8; Bristol seeds
   the lock, and the difference is not yet significant.
 - In closed loop at 6.0 and 7.0 both v3 and v4 are clean on all 18 seeds run so
   far each; the lock is rare enough that closed loop has not shown a difference.
-- The clean limit on the estimate stays at 7.0 m/s^2 (true pose 8.5). The 8.5
-  failures are the sideslip mechanism (diagnosis 4 above), not the lock.
+- The clean limit on the estimate stays at 7.0 m/s^2 (true pose 8.5).
+- **The 8.5 failures are consistent with unmodelled sideslip.** Checked after
+  scoring on all three v4 failures: the estimate is within 0.1 m until the car
+  slides at the corner at s = 221 (lateral speed 0.75 to 0.98 m/s); during the
+  slide the estimate picks up 0.34 to 0.44 m of lateral error and the car leaves
+  the track within about 1 s. On the true pose the car slides at the same
+  corner (up to 1.13 m/s) and stays on. An earlier slide at about 21 s happens
+  on every seed, clean ones included, without a heading jump, so not every
+  slide breaks the estimate.
+- **v4 is not clearly better than v3.** Fewer offline locks (not significant),
+  the same closed-loop record, worse on Bristol seed 2 and on peak line error
+  at 6.0, better at 7.0. v4 is kept as the default because it removes a state
+  (fewer things to go wrong) and its locks were milder; that is a judgement,
+  not a result.
 
 ### Next (to be registered before running)
 

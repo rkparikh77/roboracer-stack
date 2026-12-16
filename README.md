@@ -72,13 +72,17 @@ that, the filter could pick up a wrong bias during wheelspin at the start, and
 the heading then drifted on blind straights. With it, the car laps Red
 Bull Ring on the estimate with no off-track frame at 6.0 and 7.0 m/s^2 on all
 three seeds (flying laps 58.34 to 58.94 s; true pose 59.00 and 58.44 s), but
-not at 8.5, where it runs on the true pose. Peak line error is about twice the
+not at 8.5, where it runs on the true pose. Peak line error is 1.2 to 4.5 times the
 true pose's. Three seeds is too few to say which of the two changes did it, and
 after a blind stretch the filter can lock onto a wrong position (v3: 6 of 60
 fresh offline seeds go more than 1 m off). v4 holds the gyro bias at the
-calibrated value: 2 of 60, and clean laps at 6.0 and 7.0 on six more seeds. At
-8.5 the car slides sideways at the grip limit and the filter's motion model
-does not allow for that; it leaves the track on 3 of 6 seeds. Predictions, verdicts and the
+calibrated value: 2 of 60 (paired test p = 0.125, not significant). Both lap
+cleanly at 6.0 and 7.0 on six more seeds; v4 tracks the line worse at 6.0 and
+better at 7.0, so neither is clearly better. The bias in the simulator is
+constant; a real gyro's drifts, which a fixed bias would not follow. At 8.5 the
+car slides sideways at one corner (it does on the true pose too, and stays on);
+the filter's motion model does not allow for that, the estimate goes about
+0.4 m off during the slide, and the car leaves the track on 3 of 6 seeds. Predictions, verdicts and the
 full tables are in [PREDICTIONS_LOCALISATION.md](PREDICTIONS_LOCALISATION.md).
 
 ## Run
