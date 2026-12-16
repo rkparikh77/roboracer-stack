@@ -74,8 +74,11 @@ Bull Ring on the estimate with no off-track frame at 6.0 and 7.0 m/s^2 on all
 three seeds (flying laps 58.34 to 58.94 s; true pose 59.00 and 58.44 s), but
 not at 8.5, where it runs on the true pose. Peak line error is about twice the
 true pose's. Three seeds is too few to say which of the two changes did it, and
-one of six offline seeds still has a 3.5 m excursion: after a blind stretch the
-filter can lock onto a wrong along-track position with confidence. Predictions, verdicts and the
+after a blind stretch the filter can lock onto a wrong position (v3: 6 of 60
+fresh offline seeds go more than 1 m off). v4 holds the gyro bias at the
+calibrated value: 2 of 60, and clean laps at 6.0 and 7.0 on six more seeds. At
+8.5 the car slides sideways at the grip limit and the filter's motion model
+does not allow for that; it leaves the track on 3 of 6 seeds. Predictions, verdicts and the
 full tables are in [PREDICTIONS_LOCALISATION.md](PREDICTIONS_LOCALISATION.md).
 
 ## Run

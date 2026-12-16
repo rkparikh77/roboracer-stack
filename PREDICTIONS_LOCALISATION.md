@@ -473,3 +473,30 @@ Fresh data: `rbr_v8` seeds 40 to 99; closed-loop seeds 3 to 8; Bristol seeds
 | Q4 | Closed loop at 6.0 and 7.0, seeds 3 to 8: v4 clean (full 140 s, no off-track frame) on all 12. v3 on the same 12 is run and reported, no prediction. | any v4 run not clean |
 | Q5 | Closed loop at 8.5, seeds 3 to 8: v4 leaves the track on at least 3 of 6 (sideslip not addressed). | 2 or fewer |
 | Q6 | Update median under 10 ms. | over |
+
+## v4 outcome (2026-12-15)
+
+| # | Verdict |
+|---|---|
+| Q1 | Refuted on the v4 bound. On fresh seeds 40 to 99, v4 fails on 2 of 60 (seeds 52, 60; worst 2.0 m), v3 on 6 of 60 (worst 7.0 m). Both v4 failures are seeds where v3 also fails. 2 of 60 against 6 of 60 is still not significant on its own (Fisher p about 0.27). |
+| Q2 | Supported. Median lateral p99: v4 0.246, v3 0.261. |
+| Q3 | Refuted by Bristol seed 2: 0.244 against v3's 0.122. Bristol seeds 0, 1: 0.218, 0.183 (v3 0.245, 0.229); Spa 0.465 (0.51); Red Bull Ring 5 m/s 0.264 (0.448). |
+| Q4 | Supported. v4 clean on all 12 runs at 6.0 and 7.0, seeds 3 to 8 (flying laps 58.90 to 58.94 and 58.32 to 58.36 s). v3 was also clean on all 12, so these seeds do not separate them. Peak line error at 6.0 was higher for v4 (0.31 to 0.55 m) than v3 (0.20 to 0.45). |
+| Q5 | Supported. At 8.5 v4 leaves the track on 3 of 6 seeds and has 3 to 8 off-track frames on the other 3; no clean run. |
+| Q6 | Supported. Median 5.3 to 7.0 ms (closed loop with six runs sharing the CPU). |
+
+### Reading (post hoc)
+
+- Holding the bias at the calibration cut the offline lock rate from 6 of 60 to
+  2 of 60 and removed the worst cases (7.0 m to 2.0 m), but it did not remove
+  the lock, and the difference is not yet significant.
+- In closed loop at 6.0 and 7.0 both v3 and v4 are clean on all 18 seeds run so
+  far each; the lock is rare enough that closed loop has not shown a difference.
+- The clean limit on the estimate stays at 7.0 m/s^2 (true pose 8.5). The 8.5
+  failures are the sideslip mechanism (diagnosis 4 above), not the lock.
+
+### Next (to be registered before running)
+
+Sideslip-aware motion noise (sideways noise growing with measured lateral
+acceleration, speed x yaw rate) for the 8.5 failures; and a look at the two
+remaining v4 lock seeds (52, 60).
