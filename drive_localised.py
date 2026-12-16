@@ -2,10 +2,13 @@
 
 The controller gets the filter's (x, y, yaw) and the noisy wheel speed; the true
 pose is used only to score. Simulation only.
-usage: drive_localised.py TRACK CAP AY LINE_TAG DURATION [v1|v2|v3|v3_nocal|v3_noslip|v4|v5|oracleN] [seed=0]
+usage: drive_localised.py TRACK CAP AY LINE_TAG DURATION [v1|v2|v3|v3_nocal|v3_noslip|v4|v5|oracleN] [seed=0] [smooth=TAU]
+smooth=TAU: the controller gets the estimate through PoseSmoother(TAU) instead of raw.
 RS_SLIDE_POSE (env, the causal test at the grip limit): "truth" hands the controller the true pose only while the true
 sideways speed exceeds 0.3 m/s; "estimate" hands it the true pose everywhere except there.
-oracleN: no filter; the controller gets the true pose plus white noise of N cm and N mrad (a control-margin check).
+oracleN: the controller gets the true pose plus white noise of N cm in x and y and N/100 rad (10N mrad) in yaw.
+oracle with pos=CM head=MRAD: the same, with position and heading noise set separately.
+RS_TRUTH_S=A:B (env): the controller gets the true pose while the car's track position s is in [A, B]; !A:B: outside it.
 """
 import json
 import os
@@ -16,12 +19,14 @@ import jax
 import numpy as np
 from roboracer_sim.lidar import build_lidar_tables
 from rstack.harness import DT, Sensors, body_state, gate, lap_times_from_gate, last_lap, make_env
-from rstack.localise import FILTERS, HOLD_STEPS, OdometryNoise, ParticleFilter, ParticleFilterV2
+from rstack.localise import FILTERS, HOLD_STEPS, OdometryNoise, ParticleFilter, ParticleFilterV2, PoseSmoother
 from rstack.mpc import SPEED_LOOP_TAU, Line, MPCConfig, MPCPolicy
 
 track, cap, ay, line_tag, duration = sys.argv[1], float(sys.argv[2]), sys.argv[3], sys.argv[4], float(sys.argv[5])
 kind = sys.argv[6] if len(sys.argv) > 6 else "v1"
-seed = int(dict(a.split("=") for a in sys.argv[7:]).get("seed", 0))
+opts = dict(a.split("=") for a in sys.argv[7:])
+seed, smooth = int(opts.get("seed", 0)), float(opts.get("smooth", 0))
+oracle_pos, oracle_head = float(opts.get("pos", 0)) / 100.0, float(opts.get("head", 0)) / 1000.0
 noise = OdometryNoise()
 rng = np.random.default_rng(seed)
 env = make_env(track, duration, max_speed=cap, lidar=True)
@@ -30,7 +35,8 @@ arrays = env.track_spec.to_numpy()
 tables = build_lidar_tables(np.asarray(arrays.heightfield_m, np.float32), np.asarray(arrays.origin_xy), np.asarray(arrays.cell_size_xy), env.config.lidar)
 config, calibrate = FILTERS.get(kind, (None, False))
 slide_pose = os.environ.get("RS_SLIDE_POSE", "")
-oracle = float(kind[6:]) / 100.0 if kind.startswith("oracle") else None
+oracle = float(kind[6:]) / 100.0 if kind.startswith("oracle") and kind[6:] else None
+truth_s = os.environ.get("RS_TRUTH_S", "")
 pf = ParticleFilterV2(tables, env.config.lidar, config, seed=seed) if config else ParticleFilter(tables, env.config.lidar, seed=seed)
 csv = f"results/lines/{track}_mincurv_ay{ay}{line_tag}.csv"
 mpc = MPCPolicy(Line.from_csv(csv), MPCConfig(speed_lead_s=SPEED_LOOP_TAU))
@@ -50,6 +56,7 @@ if config:
 else:
     pf.reset(xy0[0], xy0[1], yaw0)
 estimate, speed = (xy0[0], xy0[1], yaw0), 0.0
+smoother = PoseSmoother(smooth) if smooth > 0 else None
 truth, est, lap_times, offroad, update_ms, states = [], [], [], [], [], []
 for i in range(step_index, int(env.config.max_steps)):
     action = np.array(mpc.control(np.array(estimate[:2]), estimate[2], speed), np.float32)
@@ -59,9 +66,19 @@ for i in range(step_index, int(env.config.max_steps)):
     speed = wheel * (1 + noise.speed_scale) + noise.speed_sigma * rng.standard_normal()
     t0 = time.perf_counter()
     estimate = pf.step(scan, speed, gyro)
+    if smoother is not None:
+        estimate = smoother.step(estimate, speed, gyro - bias)
     if oracle is not None:
         txy, tyaw, *_ = body_state(state)
         estimate = (txy[0] + oracle * rng.standard_normal(), txy[1] + oracle * rng.standard_normal(), tyaw + oracle * rng.standard_normal())
+    if kind == "oracle":
+        txy, tyaw, *_ = body_state(state)
+        estimate = (txy[0] + oracle_pos * rng.standard_normal(), txy[1] + oracle_pos * rng.standard_normal(), tyaw + oracle_head * rng.standard_normal())
+    if truth_s:
+        txy, tyaw, *_ = body_state(state)
+        a, b = map(float, truth_s.lstrip("!").split(":"))
+        if (a <= probe.project(txy)[0] <= b) != truth_s.startswith("!"):
+            estimate = (txy[0], txy[1], tyaw)
     if slide_pose:
         txy, tyaw, _, tvy, _ = body_state(state)
         if (abs(tvy) > 0.3) == (slide_pose == "truth"):
@@ -81,7 +98,7 @@ truth, est = np.array(truth), np.array(est)
 line_error = np.array([probe.project(p)[1] for p in truth[:, :2]])
 flying = last_lap(truth[:, :2], *gate(env))
 position_error = np.hypot(*(est[:, :2] - truth[:, :2]).T)
-row = dict(track=track, cap=cap, ay=float(ay), seed=seed, calibrated_bias=round(bias, 5), controller="mpc", pose="oracle" if oracle is not None else "particle_filter", slide_pose=slide_pose or None, filter=kind, termination=str(info.termination_code),
+row = dict(track=track, cap=cap, ay=float(ay), seed=seed, calibrated_bias=round(bias, 5), controller="mpc", pose="oracle" if kind.startswith("oracle") else "particle_filter", oracle_pos_cm=opts.get("pos"), oracle_head_mrad=opts.get("head"), truth_s=truth_s or None, slide_pose=slide_pose or None, smooth=smooth or None, filter=kind, termination=str(info.termination_code),
            sim_lap_times=[round(x, 2) for x in lap_times], flying_lap=round(lap_times[-1], 2) if len(lap_times) > 1 else None,
            gate_lap_times=[round(x, 2) for x in lap_times_from_gate(np.arange(1, len(truth) + 1) * DT, truth[:, :2], *gate(env))],
            peak_line_error=round(float(np.abs(line_error[flying]).max()), 3) if flying.any() else None,
@@ -92,4 +109,7 @@ row = dict(track=track, cap=cap, ay=float(ay), seed=seed, calibrated_bias=round(
 print(json.dumps(row), flush=True)
 with open("results/closed_loop_localised.jsonl", "a") as f:
     f.write(json.dumps(row) + "\n")
-np.savez_compressed(f"results/traces/{track}_mpc_pf{kind}_ay{ay}{line_tag}_seed{seed}.npz", truth=truth, est=est, line_error=line_error, offroad=np.array(offroad), states=np.array(states))
+tag = (f"_sm{smooth}" if smooth else "") + (f"_slide{slide_pose}" if slide_pose else "") + (f"_truths{truth_s}" if truth_s else "")
+if kind == "oracle":
+    tag += f"_pos{opts.get('pos', 0)}head{opts.get('head', 0)}"
+np.savez_compressed(f"results/traces/{track}_mpc_pf{kind}{tag}_ay{ay}{line_tag}_seed{seed}.npz", truth=truth, est=est, line_error=line_error, offroad=np.array(offroad), states=np.array(states))

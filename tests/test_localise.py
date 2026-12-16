@@ -160,3 +160,36 @@ def test_v5_sideslip_state_opens_only_in_hard_cornering_and_decays():
     for _ in range(50):  # 1 s of straight driving, about 3 time constants
         pf.predict(5.0, 0.0)
     assert pf.particles[:, 6].std() < 0.1 * spread
+
+
+def test_pose_smoother_removes_jitter_and_follows_a_turning_car():
+    from rstack.localise import PoseSmoother
+
+    rng = np.random.default_rng(0)
+    smoother = PoseSmoother(tau=0.1)
+    x = y = yaw = 0.0
+    errors = []
+    for i in range(500):  # 8 m/s, 1 rad/s turn, exact odometry, 2 cm / 2 mrad white jitter on the estimate
+        heading = yaw + 0.5 * 1.0 * 0.02
+        x, y, yaw = x + 8.0 * np.cos(heading) * 0.02, y + 8.0 * np.sin(heading) * 0.02, yaw + 1.0 * 0.02
+        noisy = (x + 0.02 * rng.standard_normal(), y + 0.02 * rng.standard_normal(), yaw + 0.002 * rng.standard_normal())
+        s = smoother.step(noisy, 8.0, 1.0)
+        if i > 50:
+            errors.append((s[0] - x, s[1] - y))
+    errors = np.array(errors)
+    assert np.abs(errors.mean(axis=0)).max() < 0.005  # no lag on a turning car
+    assert errors.std(axis=0).max() < 0.008  # 2 cm jitter cut to well under 1 cm
+
+
+def test_v6_adds_full_scan_beams_only_when_returns_are_sparse():
+    tables = corridor()
+    v4 = ParticleFilterV2(tables, LIDAR, FILTERS["v4"][0], seed=1)
+    v6 = ParticleFilterV2(tables, LIDAR, FILTERS["v6"][0], seed=1)
+    poses = np.array([[0.0, 0.0, 0.0], [0.0, 0.3, 0.0]])
+    rich = scan_from(tables, 0.0, 0.0, 0.0, step=0)
+    np.testing.assert_allclose(v6.log_likelihood(poses, rich), v4.log_likelihood(poses, rich))  # plenty of returns: identical
+    sparse = np.full_like(np.asarray(rich), LIDAR.max_range)
+    keep = np.setdiff1d(np.arange(len(sparse)), v4.beam_index)[::40]  # returns only between the filter's beams
+    sparse[keep] = np.asarray(rich)[keep]
+    assert np.ptp(v4.log_likelihood(poses, sparse)) < np.ptp(v6.log_likelihood(poses, sparse))  # v6 can tell the poses apart
+    assert v6.log_likelihood(poses, sparse)[0] > v6.log_likelihood(poses, sparse)[1]  # and prefers the true one

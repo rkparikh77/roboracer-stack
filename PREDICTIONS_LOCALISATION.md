@@ -564,17 +564,52 @@ failures):
    the truth over the estimate (`diagnose_lock`, seed 2), so that corner is
    weakly observable. One untuned setting, not a result.
 
-**Reading.** The v4 write-up's "consistent with unmodelled sideslip" is refuted:
-giving the controller the true pose during the slides does not save the run,
-and giving it the estimate only during the slides mostly does. What breaks 8.5
-is the estimate's ordinary step-to-step jitter on the approach, which pushes a
-car with no margin into slides it cannot catch. At 7.0 the same jitter is
-harmless. The sideslip state (v5) is dropped: no predictions were registered
-for it. v5 stays in `FILTERS` only because the design rows reference it.
+**Correction (same day).** The `oracleN` runs applied N cm of position noise
+and N/100 rad (10N mrad, not N mrad) of heading noise, so the table above mixes
+in heading noise 10 times the filter's. The jitter reading drawn from it, and
+the 13 to 19 mm comparison, are withdrawn. See the next section.
 
-Caveats: three design seeds per cell, and seed 7 is not monotonic in the noise
-level, so the cells are noisy. The clean true-pose run is one deterministic
-trajectory. White noise is not the filter's error, which is correlated.
+## 8.5 m/s^2: where it fails, and v6 registration (2026-12-15)
 
-**Next, if wanted (register first):** smooth the pose handed to the MPC, which
+### Diagnosis (design seeds 3, 4, 7)
+
+- **One corner.** Every v4 run at 8.5, including the three that finished with
+  3 to 8 off-track frames, first leaves the track at s = 226 (seeds 3 to 8).
+  The oracle runs mostly failed at s = 48, a different corner: they were
+  probing something else.
+- **Corner handover** (`RS_TRUTH_S`): with the estimate only at s 205 to 232
+  and the true pose elsewhere, the car leaves the track at that corner on
+  seeds 3 and 4 (seed 7 at s = 208). With the true pose only there, it gets
+  through and then fails at s = 279 to 302 (12, 26 off-track frames on seeds 3
+  and 4; seed 7 leaves the track at s = 279).
+- **Noise kept separate** (`oracle pos= head=`): position-only white noise of
+  0.5 cm is clean on all three; 1 cm leaves the track on one (s = 292) and is
+  3 frames off on another. Heading-only noise of 1 mrad is clean, 10 mrad
+  is 4 frames off on one.
+- **The corner is sparse.** At s = 221 one to three of the filter's 90 beams
+  return, and the v4 heading error is 15 to 21 mrad there.
+- **Pose smoothing was tried and set aside.** A complementary smoother (odometry
+  forward, pulled toward the estimate with tau 0.1 or 0.2 s) halved the step
+  jitter (8 to 10 mm) and gave 1 clean, 1 marginal, 1 failed run at tau 0.1;
+  tau 0.2 was worse. Seed 3 failed at s = 226 as before. `PoseSmoother` stays
+  in `rstack/localise.py` with its test; it is not part of v6.
+- **v6 design check.** v6 = v4 plus `min_returns=30`: when fewer than 30 of the
+  90 beams return, add evenly spaced returning beams from the full 1080 scan up
+  to 30 (hit terms only, same tempering). Seeds 3 and 7: clean (flying laps
+  58.04, 58.22 s); seed 4: leaves the track at s = 226, with the heading error
+  already 11 to 13 mrad at s = 218 to 221 while 23 beams return. v4 on the same
+  seeds left the track on all three. A partial fix at best.
+
+### Predictions (registered before any run on these seeds)
+
+Clean = termination 0 and no off-track frame. Fresh seeds only.
+
+| # | Prediction | Refuted if |
+|---|---|---|
+| R1 | Closed loop at 8.5, seeds 9 to 20: v6 clean on at least 6 of 12; v4 clean on at most 3 of 12. | either bound missed |
+| R2 | Same runs: v6's total off-track frames at most half of v4's. | more than half |
+| R3 | Closed loop at 6.0 and 7.0, seeds 9 to 14: v6 clean on all 12 (v4 run alongside, no prediction). | any v6 run not clean |
+| R4 | Offline rbr_v8 seeds 40 to 99: v6 fails (lateral over 1 m after 1 s) on at most 2 of 60; median lateral p99 at most v4's 0.246 + 0.02. | either bound missed |
+| R5 | Offline Bristol seeds 0 to 2 (median), Spa seed 0, Red Bull Ring 5 m/s seed 0: v6 lateral p99 within 0.05 m of v4's (0.218, 0.465, 0.264). | any off by more |
+| R6 | Median update under 10 ms in every run above. | any at or over |
 attacks the jitter directly, or give the controller margin at 8.5.

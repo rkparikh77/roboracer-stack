@@ -176,6 +176,9 @@ class FilterV2Config:
     side_slip_sigma_accel: float = 0.0  # per-step noise, m/s per m/s^2 above the gate
     side_slip_gate: float = 6.0  # m/s^2
     side_slip_tau: float = 0.3  # s
+    # v6: when fewer of the filter's beams return than this, add evenly spaced returning beams
+    # from the full scan up to this count (sparse corners); 0 = off (v4)
+    min_returns: int = 0
     init_xy_sigma: float = 0.05
     init_yaw_sigma: float = 0.02
 
@@ -192,6 +195,7 @@ class ParticleFilterV2:
         self.beam_index = np.arange(config.beams) * config.beam_stride
         full = -lidar.fov / 2.0 + np.arange(lidar.num_beams) * lidar.angle_increment
         self.angles = full[self.beam_index]
+        self.full_angles = full
         self.particles = np.zeros((config.particles, 7))
         self.weights = np.full(config.particles, 1.0 / config.particles)
         self._last_speed, self._accel = None, 0.0
@@ -257,6 +261,16 @@ class ParticleFilterV2:
         # returning beams: distance from the end point to the nearest obstacle
         d = self.lookup(ox + observed * dx, oy + observed * dy)
         hit_term = np.log(peak * np.exp(-0.5 * (d / c.sigma_hit) ** 2) + floor)
+        extra = 0.0
+        if c.min_returns > int(returned.sum()):
+            full = np.minimum(np.asarray(scan, dtype=np.float64), lidar.max_range)
+            candidates = np.setdiff1d(np.flatnonzero(full < lidar.max_range - 0.5), self.beam_index)
+            if len(candidates):
+                k = min(c.min_returns - int(returned.sum()), len(candidates))
+                pick = candidates[np.unique(np.linspace(0, len(candidates) - 1, k).round().astype(int))]
+                a = poses[:, 2:3] + self.full_angles[pick][None, :]
+                de = self.lookup(ox + full[pick] * np.cos(a), oy + full[pick] * np.sin(a))
+                extra = np.log(peak * np.exp(-0.5 * (de / c.sigma_hit) ** 2) + floor).sum(axis=1)
         # beams with no return: is the path clear? (a few steps of sphere tracing)
         t = np.zeros_like(dx)
         blocked = np.zeros(dx.shape, dtype=bool)
@@ -265,7 +279,7 @@ class ParticleFilterV2:
             blocked |= (step < 0.5 * self.cell.min()) & (t < lidar.max_range - 0.5)
             t = np.minimum(t + np.maximum(step, self.cell.min()), lidar.max_range)
         free_term = np.where(blocked, np.log(floor), np.log(peak + floor))
-        return c.temper * np.where(returned[None, :], hit_term, free_term).sum(axis=1)
+        return c.temper * (np.where(returned[None, :], hit_term, free_term).sum(axis=1) + extra)
 
     def update(self, scan: np.ndarray) -> None:
         log_w = np.log(self.weights) + self.log_likelihood(self.particles, scan)
@@ -298,6 +312,32 @@ FILTERS = {
     "v3_nocal": (replace(V3, bias_init=0.005), False),
     "v3_noslip": (replace(V3, drive_slip_sigma=0.0, drive_slip_sigma_accel=0.0), True),
     "v4": (replace(V3, bias_init=0.0, bias_walk=0.0), True),  # v3 with the bias held at the standstill calibration
+    "v6": (replace(V3, bias_init=0.0, bias_walk=0.0, min_returns=30), True),  # v4 plus extra beams on sparse corners
     "v5": (replace(V3, bias_init=0.0, bias_walk=0.0, side_slip_sigma_accel=0.06), True),  # v4 plus the sideslip state
 }
 HOLD_STEPS = 50  # v3: stand still for 1 s at the start to measure the gyro bias
+
+
+class PoseSmoother:
+    """Removes the estimate's step-to-step jitter before the controller sees it.
+
+    Each step the smoothed pose is carried forward by odometry (wheel speed, bias-corrected
+    gyro), then pulled a fraction dt/tau toward the filter's estimate. White jitter shrinks
+    by about sqrt(alpha / (2 - alpha)); the cost is a lag of tau times any odometry error
+    (wheel-speed scale, sideslip).
+    """
+
+    def __init__(self, tau: float, dt: float = DT) -> None:
+        self.alpha, self.dt, self.pose = min(dt / tau, 1.0), dt, None
+
+    def step(self, estimate: tuple[float, float, float], speed: float, yaw_rate: float) -> tuple[float, float, float]:
+        if self.pose is None:
+            self.pose = np.array(estimate, dtype=np.float64)
+        else:
+            x, y, yaw = self.pose
+            heading = yaw + 0.5 * yaw_rate * self.dt
+            predicted = np.array([x + speed * np.cos(heading) * self.dt, y + speed * np.sin(heading) * self.dt, yaw + yaw_rate * self.dt])
+            d = np.array(estimate) - predicted
+            d[2] = (d[2] + np.pi) % (2 * np.pi) - np.pi
+            self.pose = predicted + self.alpha * d
+        return float(self.pose[0]), float(self.pose[1]), float(self.pose[2])
