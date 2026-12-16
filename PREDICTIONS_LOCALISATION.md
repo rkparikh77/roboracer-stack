@@ -541,13 +541,40 @@ failures):
    | 5 cm, 5 mrad | left track | left track | left track |
    | 10 cm, 10 mrad | left track | left track | left track |
 
-**Reading.** At 8.5 the line plus MPC tolerates almost no pose error: 1 to 2 cm
-of white noise is enough to fail. White noise is not the filter's error (which
-is smaller step to step and correlated), so the threshold for the filter is not
-measured, but no realistic localiser is under 1 cm. The 8.5 failures are a
-control-margin limit, not a motion-model gap, and the sideslip state is dropped:
-no predictions were registered for it, and it is not a result. v5 stays in
-`FILTERS` only because the design-check rows reference it.
+   Calibration at 7.0, same seeds: 1 cm and 2 cm are clean on all six runs.
 
-**Next, if wanted:** a controller-side fix (a margin on the line, or a lower
-lateral-acceleration target when driving on an estimate), registered first.
+4. **The filter's jitter is in that range.** From the v4 closed-loop traces
+   (seeds 3 to 8, before the first slide), the estimate error changes by 13 to
+   19 mm rms per step (p99 22 to 40 mm) and 0.7 to 1.0 mrad, the same at 7.0 and
+   8.5. White noise of N cm per axis changes by about 2N cm per step, so the
+   filter sits between the 1 cm and 2 cm rows.
+5. **Causal test.** v4 drives, but the controller gets the true pose either only
+   while the car slides (true sideways speed above 0.3 m/s) or everywhere except
+   there (`RS_SLIDE_POSE`):
+
+   | Controller gets the true pose | Seed 3 | Seed 4 | Seed 7 |
+   |---|---|---|---|
+   | only during slides | left track | left track | left track |
+   | everywhere except slides | rollover (55 frames off) | clean | clean |
+
+6. **Offline, on the 8.5 recording, v5 against v4 (seeds 0 to 3).** Lateral
+   p99: v4 10.6 (seed 0 locks, 13 m), 0.68, 0.63, 0.63; v5 0.30, 0.32, 0.33,
+   0.59. At the slide corner alone (s 215 to 232) v5 is not better: worst
+   lateral 0.46 to 1.19 m against 0.41 to 0.87 m. There the scan does not prefer
+   the truth over the estimate (`diagnose_lock`, seed 2), so that corner is
+   weakly observable. One untuned setting, not a result.
+
+**Reading.** The v4 write-up's "consistent with unmodelled sideslip" is refuted:
+giving the controller the true pose during the slides does not save the run,
+and giving it the estimate only during the slides mostly does. What breaks 8.5
+is the estimate's ordinary step-to-step jitter on the approach, which pushes a
+car with no margin into slides it cannot catch. At 7.0 the same jitter is
+harmless. The sideslip state (v5) is dropped: no predictions were registered
+for it. v5 stays in `FILTERS` only because the design rows reference it.
+
+Caveats: three design seeds per cell, and seed 7 is not monotonic in the noise
+level, so the cells are noisy. The clean true-pose run is one deterministic
+trajectory. White noise is not the filter's error, which is correlated.
+
+**Next, if wanted (register first):** smooth the pose handed to the MPC, which
+attacks the jitter directly, or give the controller margin at 8.5.

@@ -3,9 +3,12 @@
 The controller gets the filter's (x, y, yaw) and the noisy wheel speed; the true
 pose is used only to score. Simulation only.
 usage: drive_localised.py TRACK CAP AY LINE_TAG DURATION [v1|v2|v3|v3_nocal|v3_noslip|v4|v5|oracleN] [seed=0]
+RS_SLIDE_POSE (env, the causal test at the grip limit): "truth" hands the controller the true pose only while the true
+sideways speed exceeds 0.3 m/s; "estimate" hands it the true pose everywhere except there.
 oracleN: no filter; the controller gets the true pose plus white noise of N cm and N mrad (a control-margin check).
 """
 import json
+import os
 import sys
 import time
 
@@ -26,6 +29,7 @@ sensors = Sensors(env)
 arrays = env.track_spec.to_numpy()
 tables = build_lidar_tables(np.asarray(arrays.heightfield_m, np.float32), np.asarray(arrays.origin_xy), np.asarray(arrays.cell_size_xy), env.config.lidar)
 config, calibrate = FILTERS.get(kind, (None, False))
+slide_pose = os.environ.get("RS_SLIDE_POSE", "")
 oracle = float(kind[6:]) / 100.0 if kind.startswith("oracle") else None
 pf = ParticleFilterV2(tables, env.config.lidar, config, seed=seed) if config else ParticleFilter(tables, env.config.lidar, seed=seed)
 csv = f"results/lines/{track}_mincurv_ay{ay}{line_tag}.csv"
@@ -58,6 +62,10 @@ for i in range(step_index, int(env.config.max_steps)):
     if oracle is not None:
         txy, tyaw, *_ = body_state(state)
         estimate = (txy[0] + oracle * rng.standard_normal(), txy[1] + oracle * rng.standard_normal(), tyaw + oracle * rng.standard_normal())
+    if slide_pose:
+        txy, tyaw, _, tvy, _ = body_state(state)
+        if (abs(tvy) > 0.3) == (slide_pose == "truth"):
+            estimate = (txy[0], txy[1], tyaw)
     update_ms.append((time.perf_counter() - t0) * 1e3)
     xy, yaw, vx, *_ = body_state(state)
     truth.append((xy[0], xy[1], yaw)); est.append(estimate); offroad.append(bool(info.offroad))
@@ -73,7 +81,7 @@ truth, est = np.array(truth), np.array(est)
 line_error = np.array([probe.project(p)[1] for p in truth[:, :2]])
 flying = last_lap(truth[:, :2], *gate(env))
 position_error = np.hypot(*(est[:, :2] - truth[:, :2]).T)
-row = dict(track=track, cap=cap, ay=float(ay), seed=seed, calibrated_bias=round(bias, 5), controller="mpc", pose="particle_filter", filter=kind, termination=str(info.termination_code),
+row = dict(track=track, cap=cap, ay=float(ay), seed=seed, calibrated_bias=round(bias, 5), controller="mpc", pose="oracle" if oracle is not None else "particle_filter", slide_pose=slide_pose or None, filter=kind, termination=str(info.termination_code),
            sim_lap_times=[round(x, 2) for x in lap_times], flying_lap=round(lap_times[-1], 2) if len(lap_times) > 1 else None,
            gate_lap_times=[round(x, 2) for x in lap_times_from_gate(np.arange(1, len(truth) + 1) * DT, truth[:, :2], *gate(env))],
            peak_line_error=round(float(np.abs(line_error[flying]).max()), 3) if flying.any() else None,
